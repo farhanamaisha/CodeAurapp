@@ -292,6 +292,19 @@ static AstNode *while_statement(Parser *p) {
     return node;
 }
 
+static AstNode *do_while_statement(Parser *p) {
+    const Token *token = advance(p);
+    AstNode *body = statement(p);
+    expect(p, TOKEN_WHILE, "expected 'while' after do statement");
+    expect(p, TOKEN_LPAREN, "expected '(' after while");
+    AstNode *node = ast_node(AST_DO_WHILE, NULL, token->line);
+    ast_add_child(node, expression(p));
+    expect(p, TOKEN_RPAREN, "expected ')' after condition");
+    expect(p, TOKEN_SEMICOLON, "expected ';' after do-while statement");
+    ast_add_child(node, body);
+    return node;
+}
+
 static AstNode *for_statement(Parser *p) {
     const Token *token = advance(p);
     expect(p, TOKEN_LPAREN, "expected '(' after for");
@@ -349,6 +362,7 @@ static AstNode *statement(Parser *p) {
     if (check(p, TOKEN_RETURN)) return return_statement(p);
     if (check(p, TOKEN_IF)) return if_statement(p);
     if (check(p, TOKEN_WHILE)) return while_statement(p);
+    if (check(p, TOKEN_DO)) return do_while_statement(p);
     if (check(p, TOKEN_FOR)) return for_statement(p);
     if (match(p, TOKEN_LBRACE)) return block(p);
     if (check(p, TOKEN_INCREMENT) || check(p, TOKEN_DECREMENT)) {

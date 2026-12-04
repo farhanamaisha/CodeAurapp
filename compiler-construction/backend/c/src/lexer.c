@@ -42,6 +42,7 @@ static TokenType keyword_type(const char *text) {
     if (strcmp(text, "if") == 0) return TOKEN_IF;
     if (strcmp(text, "else") == 0) return TOKEN_ELSE;
     if (strcmp(text, "while") == 0) return TOKEN_WHILE;
+    if (strcmp(text, "do") == 0) return TOKEN_DO;
     if (strcmp(text, "for") == 0) return TOKEN_FOR;
     if (strcmp(text, "printf") == 0) return TOKEN_PRINTF;
     if (strcmp(text, "scanf") == 0) return TOKEN_SCANF;
@@ -203,7 +204,8 @@ const char *token_type_name(TokenType type) {
         [TOKEN_BOOL_LITERAL]="BOOL_LITERAL", [TOKEN_INT]="INT", [TOKEN_FLOAT]="FLOAT",
         [TOKEN_BOOL]="BOOL", [TOKEN_CHAR]="CHAR", [TOKEN_VOID]="VOID",
         [TOKEN_IF]="IF", [TOKEN_ELSE]="ELSE",
-        [TOKEN_WHILE]="WHILE", [TOKEN_FOR]="FOR", [TOKEN_PRINTF]="PRINTF",
+        [TOKEN_WHILE]="WHILE", [TOKEN_DO]="DO", [TOKEN_FOR]="FOR",
+        [TOKEN_PRINTF]="PRINTF",
         [TOKEN_SCANF]="SCANF",
         [TOKEN_RETURN]="RETURN", [TOKEN_TRUE]="TRUE", [TOKEN_FALSE]="FALSE",
         [TOKEN_PLUS]="+", [TOKEN_MINUS]="-", [TOKEN_STAR]="*", [TOKEN_SLASH]="/",

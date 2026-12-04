@@ -6,6 +6,7 @@
 
 static int temporary;
 static int label;
+static int target_label;
 
 static void node(const AstNode *ast);
 static void expression(const AstNode *node, char *buffer, size_t size);
@@ -174,6 +175,14 @@ static void node(const AstNode *ast) {
         char condition[128]; expression(ast->children[0], condition, sizeof(condition));
         printf("ifFalse %s goto L%d\n", condition, end);
         node(ast->children[1]); printf("goto L%d\nL%d:\n", start, end);
+    } else if (ast->kind == AST_DO_WHILE) {
+        int start = ++label, end = ++label;
+        printf("L%d:\n", start);
+        node(ast->children[1]);
+        char condition[128];
+        expression(ast->children[0], condition, sizeof(condition));
+        printf("ifFalse %s goto L%d\ngoto L%d\nL%d:\n",
+               condition, end, start, end);
     } else if (ast->kind == AST_FOR) {
         node(ast->children[0]); int start = ++label, end = ++label;
         printf("L%d:\n", start);
@@ -281,6 +290,14 @@ static void optimized_node(const AstNode *node, int *next_temp,
             if (node->child_count > 2)
                 optimized_node(node->children[2], next_temp, next_label);
         }
+    } else if (node->kind == AST_DO_WHILE) {
+        int loop_label = ++*next_label;
+        char condition[128];
+        printf("DO%d:\n", loop_label);
+        optimized_node(node->children[1], next_temp, next_label);
+        compact_expression(node->children[0], condition, sizeof(condition));
+        printf("ifFalse %s goto END_DO%d\n", condition, loop_label);
+        printf("goto DO%d\nEND_DO%d:\n", loop_label, loop_label);
     } else if (node->kind == AST_RETURN) {
         if (node->child_count == 0 ||
             node->children[0]->kind == AST_EMPTY) {
@@ -365,6 +382,17 @@ static void pseudo_assembly_node(const AstNode *node, int *register_count,
                 pseudo_assembly_node(node->children[2], register_count,
                                      emitted_even_odd);
         }
+    } else if (node->kind == AST_DO_WHILE) {
+        int loop_label = ++target_label;
+        char condition[128];
+        printf("DO%d:\n", loop_label);
+        pseudo_assembly_node(node->children[1], register_count,
+                             emitted_even_odd);
+        target_expression(node->children[0], condition, sizeof(condition));
+        printf("CMP %s, #0\n", condition);
+        printf("BEQ END_DO%d\n", loop_label);
+        printf("B DO%d\n", loop_label);
+        printf("END_DO%d:\n", loop_label);
     } else if (node->kind == AST_PRINT) {
         printf("CALL printf\n");
     } else if (node->kind == AST_RETURN) {
@@ -385,5 +413,6 @@ static void pseudo_assembly_node(const AstNode *node, int *register_count,
 void generate_target_assembly(const AstNode *root) {
     int register_count = 0;
     bool emitted_even_odd = false;
+    target_label = 0;
     pseudo_assembly_node(root, &register_count, &emitted_even_odd);
 }

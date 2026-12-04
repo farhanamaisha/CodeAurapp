@@ -104,6 +104,24 @@ run_input_test() {
     pass_count=$((pass_count + 1))
 }
 
+run_do_while_test() {
+    output="$tmp_dir/do_while.out"
+    "$compiler" --run "$tests_dir/do_while.c" >"$output" \
+        2>"$tmp_dir/do_while.err"
+    assert_contains "$output" "DO	do"
+    assert_contains "$output" "DO_WHILE"
+    assert_contains "$output" "ifFalse count < 3 goto END_DO1"
+    assert_contains "$output" "ifFalse once < 5 goto END_DO2"
+    assert_contains "$output" "CMP count < 3, #0"
+    assert_contains "$output" "B DO1"
+    if ! grep -Fxq "3" "$output" || ! grep -Fxq "6" "$output"; then
+        printf 'Expected do-while execution outputs of 3 and 6\n' >&2
+        exit 1
+    fi
+    assert_contains "$output" "Status: compiled and executed successfully"
+    pass_count=$((pass_count + 1))
+}
+
 run_even_odd_test() {
     output="$tmp_dir/even_odd.out"
     "$compiler" "$tests_dir/even_odd.c" >"$output" \
@@ -157,6 +175,7 @@ run_arrays_pointers_test
 run_preprocessor_test
 run_execution_test
 run_input_test
+run_do_while_test
 run_even_odd_test
 run_optimization_test
 run_invalid_test invalid_semantic "cannot initialize int variable with bool value"

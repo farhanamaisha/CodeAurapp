@@ -486,6 +486,13 @@ static void analyze_node(const AstNode *node,
                 analyze_node(node->children[i], diagnostics);
             }
             break;
+        case AST_DO_WHILE:
+            analyze_node(node->children[1], diagnostics);
+            if (expression_type(node->children[0], diagnostics) != TYPE_BOOL) {
+                add_diagnostic(diagnostics, node->line, 1,
+                               "condition must be bool");
+            }
+            break;
         case AST_FOR:
             analyze_node(node->children[0], diagnostics);
             if (node->children[1]->kind != AST_EMPTY &&
