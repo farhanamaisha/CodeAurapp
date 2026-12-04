@@ -239,7 +239,7 @@ export default function App() {
         try {
             const apiUrl =
                 import.meta.env.VITE_API_URL ||
-                "/api/compile";
+                "https://codeaurapp.onrender.com/api/compile";
 
             const response = await fetch(apiUrl, {
                 method: "POST",
