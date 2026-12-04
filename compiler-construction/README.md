@@ -1,21 +1,13 @@
-# Compiler Construction Project
+# Compiler Construction Workspace
 
-This repository contains a compiler-construction project with a Java-based frontend and compiler pipeline plus a C++ backend implementation.
+The complete project overview, architecture, setup instructions, and backend
+documentation are maintained in the repository's [root README](../README.md).
 
-## Structure
-- backend/java: Java compiler implementation and API service
-- backend/cpp: C++ compiler backend with lexical analysis, parser, AST, symbol table, semantic analysis, and TAC generation
-- backend/c: C backend scaffold
-- frontend: React frontend for demonstrating compiler output
-- docs: grammar and project documentation
-- examples: valid and invalid sample programs
+This directory contains:
 
-## Getting started
-
-### C++ backend
-```bash
-cd compiler-construction/backend/cpp
-cmake -S . -B build
-cmake --build build
-./build/cpp_compiler tests/sample_valid.cpp
-```
+- `backend/java` — Java compiler and HTTP API.
+- `backend/c` — standalone C99 compiler backend.
+- `backend/cpp` — standalone C++17 compiler backend.
+- `frontend` — React and Vite browser workbench.
+- `docs` — project documentation directories.
+- `examples` — example-program directories.
