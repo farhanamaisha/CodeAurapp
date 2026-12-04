@@ -440,6 +440,7 @@ th {
     --muted: #667085;
     --line: #e6eaf0;
     --surface: rgba(255, 255, 255, 0.94);
+    --page: #f5f7fb;
     --primary: #6757d9;
     --primary-dark: #5142b8;
     --primary-soft: #eeecff;
@@ -451,7 +452,7 @@ body {
     background:
         radial-gradient(circle at 12% 8%, rgba(103, 87, 217, 0.10), transparent 25rem),
         radial-gradient(circle at 92% 18%, rgba(72, 176, 160, 0.08), transparent 22rem),
-        #f5f7fb;
+        var(--page);
     color: var(--ink);
     font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
         sans-serif;
@@ -764,6 +765,36 @@ tbody tr:hover {
     gap: 10px;
 }
 
+.theme-toggle {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 0 13px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+    transition: background 140ms ease, border-color 140ms ease,
+        transform 140ms ease;
+}
+
+.theme-toggle:hover {
+    transform: translateY(-1px);
+    border-color: var(--primary);
+    background: var(--primary-soft);
+}
+
+.theme-toggle span {
+    font-size: 17px;
+    line-height: 1;
+}
+
 .file-tabs {
     max-width: 520px;
     gap: 5px;
@@ -1028,6 +1059,10 @@ tbody tr:hover {
         flex-direction: column;
     }
 
+    .theme-toggle {
+        width: 100%;
+    }
+
     .file-tabs {
         max-width: 100%;
     }
@@ -1084,4 +1119,166 @@ tbody tr:hover {
         width: 100%;
         flex-wrap: wrap;
     }
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --ink: #e5eaf3;
+    --muted: #a0aec0;
+    --line: #344155;
+    --surface: rgba(25, 35, 52, 0.96);
+    --page: #0b1120;
+    --primary: #9788ff;
+    --primary-dark: #c1b8ff;
+    --primary-soft: #302b52;
+    --success: #55d6a5;
+    --danger: #ff8791;
+}
+
+:root[data-theme="dark"] body {
+    background:
+        radial-gradient(circle at 12% 8%, rgba(103, 87, 217, 0.12), transparent 25rem),
+        radial-gradient(circle at 92% 18%, rgba(72, 176, 160, 0.07), transparent 22rem),
+        var(--page);
+    color: var(--ink);
+}
+
+:root[data-theme="dark"] .header {
+    border-color: var(--line);
+}
+
+:root[data-theme="dark"] .editor-section,
+:root[data-theme="dark"] .panel,
+:root[data-theme="dark"] .explorer,
+:root[data-theme="dark"] .footer {
+    border-color: var(--line);
+    background: var(--surface);
+}
+
+:root[data-theme="dark"] .language-select {
+    border-color: var(--line);
+    background: #182337;
+}
+
+:root[data-theme="dark"] .language-select select {
+    background: #302b52;
+    color: #d3ccff;
+}
+
+:root[data-theme="dark"] .theme-toggle {
+    border-color: var(--line);
+    background: #182337;
+    color: var(--ink);
+}
+
+:root[data-theme="dark"] .theme-toggle:hover,
+:root[data-theme="dark"] .explorer-actions button:hover {
+    background: #302b52;
+    color: #d3ccff;
+}
+
+:root[data-theme="dark"] .panel h3,
+:root[data-theme="dark"] .console-heading h3,
+:root[data-theme="dark"] .folder-row,
+:root[data-theme="dark"] .file-row {
+    color: var(--ink);
+}
+
+:root[data-theme="dark"] .file-tab:hover,
+:root[data-theme="dark"] .file-row:hover,
+:root[data-theme="dark"] tbody tr:hover {
+    background: #202c40;
+    color: var(--ink);
+}
+
+:root[data-theme="dark"] .file-tab.active,
+:root[data-theme="dark"] .file-row.active {
+    border-color: #514887;
+    background: var(--primary-soft);
+    color: #d3ccff;
+}
+
+:root[data-theme="dark"] .language-tag {
+    background: #302b52;
+    color: #d3ccff;
+}
+
+:root[data-theme="dark"] .input-editor,
+:root[data-theme="dark"] .output-modal,
+:root[data-theme="dark"] .modal-close,
+:root[data-theme="dark"] .console-heading span {
+    border-color: var(--line);
+    background: #182337;
+    color: var(--ink);
+}
+
+:root[data-theme="dark"] .output-modal {
+    background: #131d2d;
+    box-shadow: 0 28px 90px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme="dark"] .modal-close:hover {
+    background: #29364b;
+    color: #fff;
+}
+
+:root[data-theme="dark"] th {
+    background: #202c40;
+    color: #b7c1d1;
+}
+
+:root[data-theme="dark"] td {
+    border-color: var(--line);
+    color: #d1d9e6;
+}
+
+:root[data-theme="dark"] .table-wrapper {
+    border-color: var(--line);
+}
+
+:root[data-theme="dark"] .error-panel {
+    border-color: #743b49;
+    background: linear-gradient(180deg, #351e2a, #291a25);
+}
+
+:root[data-theme="dark"] .error-panel p,
+:root[data-theme="dark"] .diagnostic strong {
+    color: #ffb0b7;
+}
+
+:root[data-theme="dark"] .diagnostic {
+    border-color: #633644;
+}
+
+:root[data-theme="dark"] .success,
+:root[data-theme="dark"] .result-status .success {
+    color: #69ddb2;
+}
+
+:root[data-theme="dark"] .failure,
+:root[data-theme="dark"] .result-status .failure {
+    color: #ff9099;
+}
+
+:root[data-theme="dark"] .result-status .success,
+:root[data-theme="dark"] .phase-heading .success {
+    background: #173c37;
+}
+
+:root[data-theme="dark"] .result-status .failure,
+:root[data-theme="dark"] .phase-heading .failure {
+    background: #482632;
+}
+
+:root[data-theme="dark"] .phase-heading .pending {
+    background: #45351f;
+    color: #f2c879;
+}
+
+:root[data-theme="dark"] .pending {
+    color: #f2c879;
+}
+
+:root[data-theme="dark"] .footer {
+    color: var(--muted);
 }
