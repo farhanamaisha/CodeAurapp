@@ -566,11 +566,9 @@ static void analyze_input(const AstNode *node,
                                "scanf %%s requires a char array");
                 continue;
             }
-            if (widths[i] == 0) {
-                add_diagnostic(diagnostics, node->line, 1,
-                               "scanf %%s requires a field width");
-            } else if (symbol->array_capacity == 0 ||
-                       widths[i] >= symbol->array_capacity) {
+            if (widths[i] != 0 &&
+                (symbol->array_capacity == 0 ||
+                 widths[i] >= symbol->array_capacity)) {
                 add_diagnostic(diagnostics, node->line, 1,
                                "scanf %%s field width must be smaller than the char array size");
             }

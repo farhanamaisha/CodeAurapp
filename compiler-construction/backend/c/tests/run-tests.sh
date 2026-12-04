@@ -112,6 +112,7 @@ run_strings_test() {
     assert_contains "$output" "ARRAY name, 16"
     assert_contains "$output" 'STRING inferred, "Zed"'
     assert_contains "$output" 'print "%s %s\n", greeting, name'
+    assert_contains "$output" 'input "%s", input'
     for expected in "Hello Ada" "Zed Welcome" 'say "hi"' "Eda" "Mira"; do
         if ! grep -Fxq "$expected" "$output"; then
             printf 'Expected string output "%s"\n' "$expected" >&2
@@ -233,6 +234,5 @@ run_invalid_test invalid_break "'break' statement not within a loop"
 run_invalid_test invalid_continue "'continue' statement not within a loop"
 run_invalid_test invalid_string_size "string initializer needs 5 char array elements, got 3"
 run_invalid_test invalid_scanf_string "scanf %s field width must be smaller than the char array size"
-run_invalid_test invalid_scanf_string_unbounded "scanf %s requires a field width"
 
 printf 'C backend tests passed: %d\n' "$pass_count"

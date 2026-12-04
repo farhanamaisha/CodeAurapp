@@ -54,9 +54,10 @@ To validate, compile, and run a supported program:
 
 `--run` uses the system `cc` compiler for the final executable step. The
 backend's `printf(expression);` form is converted to a numeric line of output.
-Supported programs can read one integer, floating-point, or character value
-with `scanf` while running. String input requires a `%s` field width smaller
-than the destination char array capacity.
+Supported programs can read values with `scanf` while running. `%s` accepts a
+char array with or without a field width. Without a width, input longer than
+the array can overflow it; prefer a width smaller than the array capacity,
+such as `%15s` for `char input[16]`.
 The terminal output is labeled for all six compiler-construction phases:
 lexical analysis, syntax analysis, semantic analysis, code optimization,
 intermediate code generation, and code generation/execution.

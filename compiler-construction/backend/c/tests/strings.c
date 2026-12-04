@@ -14,7 +14,7 @@ int main(void) {
     printf("%s\n", name);
 
     char input[16];
-    scanf("%15s", input);
+    scanf("%s", input);
     printf("%s\n", input);
     return 0;
 }
