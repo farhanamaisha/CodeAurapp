@@ -116,8 +116,17 @@ static void node(const AstNode *ast) {
         printf("%s = %s\n", ast->children[0]->value, value);
     } else if (ast->kind == AST_ARRAY_DECL) {
         char size[128];
-        expression(ast->children[1], size, sizeof(size));
+        if (ast->children[1]->kind == AST_EMPTY) {
+            snprintf(size, sizeof(size), "inferred");
+        } else {
+            expression(ast->children[1], size, sizeof(size));
+        }
         printf("array %s, %s\n", ast->children[0]->value, size);
+        if (ast->child_count > 2) {
+            char initializer[128];
+            expression(ast->children[2], initializer, sizeof(initializer));
+            printf("%s = %s\n", ast->children[0]->value, initializer);
+        }
     } else if (ast->kind == AST_ASSIGNMENT) {
         char value[128]; expression(ast->children[0], value, sizeof(value));
         printf("%s = %s\n", ast->value, value);
@@ -157,7 +166,20 @@ static void node(const AstNode *ast) {
             printf("\n");
         }
     } else if (ast->kind == AST_INPUT) {
-        printf("input %s, %s\n", ast->value, ast->children[0]->value);
+        printf("input %s", ast->value);
+        for (size_t i = 0; i < ast->child_count; i++) {
+            const AstNode *argument = ast->children[i];
+            char value[128];
+            if (argument->kind == AST_UNARY &&
+                strcmp(argument->value, "&") == 0) {
+                lvalue_text(argument->children[0], value, sizeof(value));
+                printf(", %s", value);
+            } else {
+                expression(argument, value, sizeof(value));
+                printf(", %s", value);
+            }
+        }
+        printf("\n");
     } else if (ast->kind == AST_CALL) {
         call_arguments(ast);
         printf("call %s, %zu\n", ast->value, ast->child_count);
@@ -247,6 +269,13 @@ static void compact_expression(const AstNode *node, char *buffer, size_t size) {
     }
     if (node->kind == AST_LITERAL || node->kind == AST_IDENTIFIER) {
         snprintf(buffer, size, "%s", node->value);
+    } else if (node->kind == AST_INDEX) {
+        char base[128], index[128];
+        compact_expression(node->children[0], base, sizeof(base));
+        compact_expression(node->children[1], index, sizeof(index));
+        int component_size = (int)(size > 3 ? (size - 3) / 2 : 0);
+        snprintf(buffer, size, "%.*s[%.*s]", component_size, base,
+                 component_size, index);
     } else if (node->kind == AST_BINARY) {
         char left[128], right[128];
         compact_expression(node->children[0], left, sizeof(left));
@@ -266,6 +295,28 @@ static void compact_expression(const AstNode *node, char *buffer, size_t size) {
     }
 }
 
+static void compact_lvalue_text(const AstNode *node, char *buffer,
+                                size_t size) {
+    if (node->kind == AST_IDENTIFIER) {
+        snprintf(buffer, size, "%s", node->value);
+    } else if (node->kind == AST_UNARY &&
+               strcmp(node->value, "*") == 0) {
+        char operand[128];
+        compact_expression(node->children[0], operand, sizeof(operand));
+        snprintf(buffer, size, "*%.*s",
+                 (int)(size > 1 ? size - 2 : 0), operand);
+    } else if (node->kind == AST_INDEX) {
+        char base[128], index[128];
+        compact_lvalue_text(node->children[0], base, sizeof(base));
+        compact_expression(node->children[1], index, sizeof(index));
+        int component_size = (int)(size > 3 ? (size - 3) / 2 : 0);
+        snprintf(buffer, size, "%.*s[%.*s]", component_size, base,
+                 component_size, index);
+    } else if (size > 0) {
+        compact_expression(node, buffer, size);
+    }
+}
+
 static void optimized_node(const AstNode *node, int *next_temp,
                            int *next_label) {
     if (node == NULL) return;
@@ -279,10 +330,32 @@ static void optimized_node(const AstNode *node, int *next_temp,
             compact_expression(node->children[1], value, sizeof(value));
             printf("%s = %s\n", node->children[0]->value, value);
         }
+    } else if (node->kind == AST_ARRAY_DECL) {
+        char size[128];
+        if (node->children[1]->kind == AST_EMPTY) {
+            snprintf(size, sizeof(size), "inferred");
+        } else {
+            compact_expression(node->children[1], size, sizeof(size));
+        }
+        printf("array %s, %s\n", node->children[0]->value, size);
+        if (node->child_count > 2) {
+            char value[128];
+            compact_expression(node->children[2], value, sizeof(value));
+            printf("%s = %s\n", node->children[0]->value, value);
+        }
     } else if (node->kind == AST_ASSIGNMENT) {
         char value[128];
         compact_expression(node->children[0], value, sizeof(value));
         printf("%s = %s\n", node->value, value);
+    } else if (node->kind == AST_STORE) {
+        char target[128], value[128];
+        compact_lvalue_text(node->children[0], target, sizeof(target));
+        compact_expression(node->children[1], value, sizeof(value));
+        if (node->value == NULL) {
+            printf("%s = %s\n", target, value);
+        } else {
+            printf("%s = %s %c %s\n", target, target, node->value[0], value);
+        }
     } else if (node->kind == AST_PRINT) {
         char value[128];
         if (node->value != NULL) {
@@ -296,6 +369,22 @@ static void optimized_node(const AstNode *node, int *next_temp,
             compact_expression(node->children[0], value, sizeof(value));
             printf("print %s\n", value);
         }
+    } else if (node->kind == AST_INPUT) {
+        printf("input %s", node->value);
+        for (size_t i = 0; i < node->child_count; i++) {
+            const AstNode *argument = node->children[i];
+            char value[128];
+            if (argument->kind == AST_UNARY &&
+                strcmp(argument->value, "&") == 0) {
+                compact_expression(argument->children[0], value,
+                                   sizeof(value));
+                printf(", %s", value);
+            } else {
+                compact_expression(argument, value, sizeof(value));
+                printf(", %s", value);
+            }
+        }
+        printf("\n");
     } else if (node->kind == AST_BREAK) {
         printf("goto %s\n", optimized_loop_target->break_label);
     } else if (node->kind == AST_CONTINUE) {
@@ -447,6 +536,19 @@ static void pseudo_assembly_node(const AstNode *node, int *register_count,
             strncmp(value, "0", 128) != 0) {
             printf("MOV R%d, #%s\n", ++*register_count, value);
         }
+    } else if (node->kind == AST_ARRAY_DECL) {
+        char size[128];
+        if (node->children[1]->kind == AST_EMPTY) {
+            snprintf(size, sizeof(size), "inferred");
+        } else {
+            target_expression(node->children[1], size, sizeof(size));
+        }
+        printf("ARRAY %s, %s\n", node->children[0]->value, size);
+        if (node->child_count > 2) {
+            char value[128];
+            target_expression(node->children[2], value, sizeof(value));
+            printf("STRING %s, %s\n", node->children[0]->value, value);
+        }
     } else if (node->kind == AST_ASSIGNMENT) {
         char value[128];
         target_expression(node->children[0], value, sizeof(value));
@@ -561,7 +663,34 @@ static void pseudo_assembly_node(const AstNode *node, int *register_count,
                              emitted_even_odd);
         printf("B FOR%d\nEND_FOR%d:\n", loop_label, loop_label);
     } else if (node->kind == AST_PRINT) {
-        printf("CALL printf\n");
+        printf("CALL printf");
+        if (node->value != NULL) printf(", %s", node->value);
+        for (size_t i = 0; i < node->child_count; i++) {
+            char value[128];
+            target_expression(node->children[i], value, sizeof(value));
+            printf(", %s", value);
+        }
+        printf("\n");
+    } else if (node->kind == AST_INPUT) {
+        printf("CALL scanf, %s", node->value);
+        for (size_t i = 0; i < node->child_count; i++) {
+            const AstNode *argument = node->children[i];
+            char value[128];
+            if (argument->kind == AST_UNARY &&
+                strcmp(argument->value, "&") == 0) {
+                target_expression(argument->children[0], value,
+                                  sizeof(value));
+            } else {
+                target_expression(argument, value, sizeof(value));
+            }
+            printf(", %s", value);
+        }
+        printf("\n");
+    } else if (node->kind == AST_STORE) {
+        char target[128], value[128];
+        compact_lvalue_text(node->children[0], target, sizeof(target));
+        target_expression(node->children[1], value, sizeof(value));
+        printf("STORE %s, %s\n", target, value);
     } else if (node->kind == AST_RETURN) {
         if (*emitted_even_odd) return;
         char value[128] = "0";

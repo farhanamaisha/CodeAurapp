@@ -75,8 +75,15 @@ static AstNode *declaration_item(Parser *p, const Token *type) {
         AstNode *array = ast_node(AST_ARRAY_DECL, array_type,
                                   type->line);
         ast_add_child(array, identifier);
-        ast_add_child(array, expression(p));
+        if (check(p, TOKEN_RBRACKET)) {
+            ast_add_child(array, empty_node(name->line));
+        } else {
+            ast_add_child(array, expression(p));
+        }
         expect(p, TOKEN_RBRACKET, "expected ']' after array size");
+        if (match(p, TOKEN_ASSIGN)) {
+            ast_add_child(array, expression(p));
+        }
         return array;
     }
     AstNode *node = ast_node(AST_DECLARATION, type_name, type->line);
@@ -246,12 +253,18 @@ static AstNode *input_statement(Parser *p) {
     const Token *format = previous(p);
     AstNode *node = ast_node(AST_INPUT, format->lexeme, token->line);
     while (match(p, TOKEN_COMMA)) {
-        if (!expect(p, TOKEN_AMPERSAND, "expected '&' before scanf variable")) {
-            break;
-        }
+        bool address = match(p, TOKEN_AMPERSAND);
         if (expect(p, TOKEN_IDENTIFIER, "expected variable after '&'")) {
-            ast_add_child(node, ast_node(AST_IDENTIFIER, previous(p)->lexeme,
-                                         previous(p)->line));
+            AstNode *argument =
+                ast_node(AST_IDENTIFIER, previous(p)->lexeme,
+                         previous(p)->line);
+            if (address) {
+                AstNode *address_of =
+                    ast_node(AST_UNARY, "&", argument->line);
+                ast_add_child(address_of, argument);
+                argument = address_of;
+            }
+            ast_add_child(node, argument);
         }
     }
     expect(p, TOKEN_RPAREN, "expected ')' after scanf argument");

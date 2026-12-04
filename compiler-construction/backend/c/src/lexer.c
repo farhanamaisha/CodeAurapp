@@ -112,9 +112,25 @@ bool lex_source(const char *source, TokenArray *tokens, DiagnosticArray *diagnos
             column++;
             bool closed = false;
             while (source[i] != '\0') {
-                if (source[i] == '\\' && source[i + 1] != '\0') { i += 2; column += 2; continue; }
+                if (source[i] == '\\' && source[i + 1] != '\0') {
+                    if (source[i + 1] == '\n') {
+                        i += 2;
+                        line++;
+                        column = 1;
+                    } else {
+                        i += 2;
+                        column += 2;
+                    }
+                    continue;
+                }
                 if (source[i] == '"') { i++; column++; closed = true; break; }
-                if (source[i] == '\n') { line++; column = 1; i++; }
+                if (source[i] == '\n') {
+                    add_diagnostic(diagnostics, token_line, token_column,
+                                   "newline in string literal");
+                    line++;
+                    column = 1;
+                    i++;
+                }
                 else { i++; column++; }
             }
             if (!closed) add_diagnostic(diagnostics, token_line, token_column, "unterminated string literal");

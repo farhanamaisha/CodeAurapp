@@ -9,6 +9,8 @@ Supported constructs:
 - Character literals and comma-separated declarations
 - Unary `+`, prefix/postfix `++` and `--`, and compound assignments
 - Fixed-size arrays and array indexing
+- C-style strings using `char` arrays, `char*`, string literals, `%s` output,
+  and width-bounded `%s` input into sized char arrays
 - Pointer declarations, address-of, dereference, and pointer parameters
 - Object-like macros, local quoted includes, and conditional compilation
 - Typed function definitions and parameters
@@ -17,7 +19,8 @@ Supported constructs:
 - assignments and arithmetic/logical expressions
 - `if`/`else`, `while`, `do`/`while`, `for`, `break`, and `continue`
 - `printf(expression);`
-- `scanf(format, &variable[, &variable]);`
+- `scanf(format, &variable[, &variable]);` and bounded string input such as
+  `scanf("%31s", buffer)` for a 32-element char array
 - `printf(expression);` or `printf(format, expression[, expression]);`
 - `//` and `/* ... */` comments
 
@@ -52,7 +55,8 @@ To validate, compile, and run a supported program:
 `--run` uses the system `cc` compiler for the final executable step. The
 backend's `printf(expression);` form is converted to a numeric line of output.
 Supported programs can read one integer, floating-point, or character value
-with `scanf` while running.
+with `scanf` while running. String input requires a `%s` field width smaller
+than the destination char array capacity.
 The terminal output is labeled for all six compiler-construction phases:
 lexical analysis, syntax analysis, semantic analysis, code optimization,
 intermediate code generation, and code generation/execution.

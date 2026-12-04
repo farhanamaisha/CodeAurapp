@@ -224,6 +224,10 @@ static void optimize_block(AstNode *block) {
         } else if (node->kind == AST_STORE &&
                    node->child_count > 1) {
             propagate_node(node->children[1], &copies);
+        } else if (node->kind == AST_ARRAY_DECL) {
+            if (node->child_count > 2) {
+                propagate_node(node->children[2], &copies);
+            }
         } else {
             propagate_node(node, &copies);
         }

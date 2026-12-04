@@ -104,6 +104,24 @@ run_input_test() {
     pass_count=$((pass_count + 1))
 }
 
+run_strings_test() {
+    output="$tmp_dir/strings.out"
+    printf 'Mira\n' | "$compiler" --run "$tests_dir/strings.c" >"$output" \
+        2>"$tmp_dir/strings.err"
+    assert_contains "$output" "STRING_LITERAL"
+    assert_contains "$output" "ARRAY name, 16"
+    assert_contains "$output" 'STRING inferred, "Zed"'
+    assert_contains "$output" 'print "%s %s\n", greeting, name'
+    for expected in "Hello Ada" "Zed Welcome" 'say "hi"' "Eda" "Mira"; do
+        if ! grep -Fxq "$expected" "$output"; then
+            printf 'Expected string output "%s"\n' "$expected" >&2
+            exit 1
+        fi
+    done
+    assert_contains "$output" "Status: compiled and executed successfully"
+    pass_count=$((pass_count + 1))
+}
+
 run_do_while_test() {
     output="$tmp_dir/do_while.out"
     "$compiler" --run "$tests_dir/do_while.c" >"$output" \
@@ -199,6 +217,7 @@ run_arrays_pointers_test
 run_preprocessor_test
 run_execution_test
 run_input_test
+run_strings_test
 run_do_while_test
 run_break_continue_test
 run_even_odd_test
@@ -212,5 +231,8 @@ run_invalid_test invalid_char "character literal must contain one character"
 run_invalid_test invalid_pointer "incompatible assignment to indexed or dereferenced value"
 run_invalid_test invalid_break "'break' statement not within a loop"
 run_invalid_test invalid_continue "'continue' statement not within a loop"
+run_invalid_test invalid_string_size "string initializer needs 5 char array elements, got 3"
+run_invalid_test invalid_scanf_string "scanf %s field width must be smaller than the char array size"
+run_invalid_test invalid_scanf_string_unbounded "scanf %s requires a field width"
 
 printf 'C backend tests passed: %d\n' "$pass_count"
