@@ -123,9 +123,20 @@ static void node(const AstNode *ast) {
         }
         printf("array %s, %s\n", ast->children[0]->value, size);
         if (ast->child_count > 2) {
-            char initializer[128];
-            expression(ast->children[2], initializer, sizeof(initializer));
-            printf("%s = %s\n", ast->children[0]->value, initializer);
+            const AstNode *initializer = ast->children[2];
+            if (initializer->kind == AST_INITIALIZER_LIST) {
+                for (size_t i = 0; i < initializer->child_count; i++) {
+                    char value[128];
+                    expression(initializer->children[i], value,
+                               sizeof(value));
+                    printf("%s[%zu] = %s\n", ast->children[0]->value, i,
+                           value);
+                }
+            } else {
+                char value[128];
+                expression(initializer, value, sizeof(value));
+                printf("%s = %s\n", ast->children[0]->value, value);
+            }
         }
     } else if (ast->kind == AST_ASSIGNMENT) {
         char value[128]; expression(ast->children[0], value, sizeof(value));
@@ -339,9 +350,20 @@ static void optimized_node(const AstNode *node, int *next_temp,
         }
         printf("array %s, %s\n", node->children[0]->value, size);
         if (node->child_count > 2) {
-            char value[128];
-            compact_expression(node->children[2], value, sizeof(value));
-            printf("%s = %s\n", node->children[0]->value, value);
+            const AstNode *initializer = node->children[2];
+            if (initializer->kind == AST_INITIALIZER_LIST) {
+                for (size_t i = 0; i < initializer->child_count; i++) {
+                    char value[128];
+                    compact_expression(initializer->children[i], value,
+                                       sizeof(value));
+                    printf("%s[%zu] = %s\n", node->children[0]->value, i,
+                           value);
+                }
+            } else {
+                char value[128];
+                compact_expression(initializer, value, sizeof(value));
+                printf("%s = %s\n", node->children[0]->value, value);
+            }
         }
     } else if (node->kind == AST_ASSIGNMENT) {
         char value[128];
@@ -545,9 +567,20 @@ static void pseudo_assembly_node(const AstNode *node, int *register_count,
         }
         printf("ARRAY %s, %s\n", node->children[0]->value, size);
         if (node->child_count > 2) {
-            char value[128];
-            target_expression(node->children[2], value, sizeof(value));
-            printf("STRING %s, %s\n", node->children[0]->value, value);
+            const AstNode *initializer = node->children[2];
+            if (initializer->kind == AST_INITIALIZER_LIST) {
+                for (size_t i = 0; i < initializer->child_count; i++) {
+                    char value[128];
+                    target_expression(initializer->children[i], value,
+                                      sizeof(value));
+                    printf("MOV %s[%zu], #%s\n", node->children[0]->value,
+                           i, value);
+                }
+            } else {
+                char value[128];
+                target_expression(initializer, value, sizeof(value));
+                printf("STRING %s, %s\n", node->children[0]->value, value);
+            }
         }
     } else if (node->kind == AST_ASSIGNMENT) {
         char value[128];

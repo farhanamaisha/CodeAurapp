@@ -63,6 +63,19 @@ run_arrays_pointers_test() {
     pass_count=$((pass_count + 1))
 }
 
+run_array_initializer_test() {
+    output="$tmp_dir/array_initializer.out"
+    "$compiler" --run "$tests_dir/array_initializer.c" >"$output" \
+        2>"$tmp_dir/array_initializer.err"
+    assert_contains "$output" "INITIALIZER_LIST"
+    assert_contains "$output" "a[0] = 10"
+    assert_contains "$output" "a[4] = 15"
+    assert_contains "$output" "MOV a[3], #40"
+    assert_contains "$output" "Largest number = 40"
+    assert_contains "$output" "Status: compiled and executed successfully"
+    pass_count=$((pass_count + 1))
+}
+
 run_preprocessor_test() {
     output="$tmp_dir/preprocessor.out"
     "$compiler" "$tests_dir/preprocessor.c" >"$output" \
@@ -215,6 +228,7 @@ run_invalid_test() {
 run_valid_test
 run_language_features_test
 run_arrays_pointers_test
+run_array_initializer_test
 run_preprocessor_test
 run_execution_test
 run_input_test

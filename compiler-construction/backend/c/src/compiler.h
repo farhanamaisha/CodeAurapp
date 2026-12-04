@@ -99,6 +99,7 @@ typedef enum {
     AST_RETURN,
     AST_INC_DEC,
     AST_INDEX,
+    AST_INITIALIZER_LIST,
     AST_BINARY,
     AST_UNARY,
     AST_IDENTIFIER,

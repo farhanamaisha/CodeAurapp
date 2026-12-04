@@ -52,7 +52,7 @@ const char *ast_kind_name(AstKind kind) {
         [AST_CALL]="CALL", [AST_BREAK]="BREAK",
         [AST_CONTINUE]="CONTINUE", [AST_RETURN]="RETURN",
         [AST_INC_DEC]="INC_DEC",
-        [AST_INDEX]="INDEX",
+        [AST_INDEX]="INDEX", [AST_INITIALIZER_LIST]="INITIALIZER_LIST",
         [AST_BINARY]="BINARY",
         [AST_UNARY]="UNARY", [AST_IDENTIFIER]="IDENTIFIER",
         [AST_LITERAL]="LITERAL", [AST_EMPTY]="EMPTY"

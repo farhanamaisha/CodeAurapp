@@ -8,7 +8,7 @@ Supported constructs:
 - `int`, `float`, `char`, and `bool` declarations
 - Character literals and comma-separated declarations
 - Unary `+`, prefix/postfix `++` and `--`, and compound assignments
-- Fixed-size arrays and array indexing
+- Fixed-size arrays, array indexing, and brace-enclosed array initializers
 - C-style strings using `char` arrays, `char*`, string literals, `%s` output,
   and width-bounded `%s` input into sized char arrays
 - Pointer declarations, address-of, dereference, and pointer parameters

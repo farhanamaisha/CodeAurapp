@@ -56,6 +56,13 @@ static ValueType expression_type(const AstNode *node,
 static size_t string_literal_length(const char *literal);
 static size_t array_literal_capacity(const AstNode *size_node);
 
+static size_t array_initializer_count(const AstNode *initializer) {
+    return initializer != NULL &&
+                   initializer->kind == AST_INITIALIZER_LIST
+               ? initializer->child_count
+               : 0;
+}
+
 static char *duplicate(const char *value) {
     char *copy = malloc(strlen(value) + 1);
     if (copy == NULL) {
@@ -141,6 +148,12 @@ static void declare_symbol(const AstNode *node,
     symbol->type = declared_type(node->value);
     if (node->kind == AST_ARRAY_DECL) {
         symbol->array_capacity = array_literal_capacity(node->children[1]);
+        if (node->children[1]->kind == AST_EMPTY &&
+            node->child_count > 2 &&
+            node->children[2]->kind == AST_INITIALIZER_LIST) {
+            symbol->array_capacity =
+                array_initializer_count(node->children[2]);
+        }
         if (symbol->type == TYPE_CHAR_ARRAY &&
             node->children[1]->kind == AST_EMPTY &&
             node->child_count > 2 &&
@@ -618,11 +631,17 @@ static void analyze_node(const AstNode *node,
             ValueType target = declared_type(node->value);
             const AstNode *size_node = node->children[1];
             if (size_node->kind == AST_EMPTY) {
-                if (target != TYPE_CHAR_ARRAY || node->child_count < 3 ||
-                    node->children[2]->kind != AST_LITERAL ||
-                    node->children[2]->value[0] != '"') {
+                bool string_initializer =
+                    target == TYPE_CHAR_ARRAY && node->child_count > 2 &&
+                    node->children[2]->kind == AST_LITERAL &&
+                    node->children[2]->value[0] == '"';
+                bool list_initializer =
+                    node->child_count > 2 &&
+                    node->children[2]->kind == AST_INITIALIZER_LIST &&
+                    node->children[2]->child_count > 0;
+                if (!string_initializer && !list_initializer) {
                     add_diagnostic(diagnostics, node->line, 1,
-                                   "unsized arrays require a string literal initializer");
+                                   "unsized arrays require a non-empty initializer");
                 }
             } else {
                 ValueType size = expression_type(size_node, diagnostics);
@@ -633,15 +652,37 @@ static void analyze_node(const AstNode *node,
             }
             if (node->child_count > 2) {
                 const AstNode *initializer = node->children[2];
-                if (target != TYPE_CHAR_ARRAY ||
-                    initializer->kind != AST_LITERAL ||
-                    initializer->value[0] != '"') {
+                if (initializer->kind == AST_INITIALIZER_LIST) {
+                    size_t capacity = size_node->kind == AST_EMPTY
+                                          ? initializer->child_count
+                                          : array_literal_capacity(size_node);
+                    if (capacity != 0 &&
+                        initializer->child_count > capacity) {
+                        add_diagnostic(diagnostics, initializer->line, 1,
+                                       "array initializer has %zu elements, array size is %zu",
+                                       initializer->child_count, capacity);
+                    }
+                    ValueType expected = element_type(target);
+                    for (size_t i = 0; i < initializer->child_count; i++) {
+                        ValueType actual =
+                            expression_type(initializer->children[i],
+                                           diagnostics);
+                        if (actual != TYPE_UNKNOWN &&
+                            !compatible(expected, actual)) {
+                            add_diagnostic(
+                                diagnostics, initializer->children[i]->line, 1,
+                                "array element %zu expects %s, got %s",
+                                i + 1, type_name(expected), type_name(actual));
+                        }
+                    }
+                } else if (target != TYPE_CHAR_ARRAY ||
+                           initializer->kind != AST_LITERAL ||
+                           initializer->value[0] != '"') {
                     add_diagnostic(diagnostics, initializer->line, 1,
-                                   "only char arrays can be initialized with a string literal");
+                                   "array initializer must be a list or char array string literal");
                 } else if (size_node->kind != AST_EMPTY) {
                     size_t capacity = array_literal_capacity(size_node);
-                    size_t required =
-                        string_literal_length(initializer->value) + 1;
+                    size_t required = string_literal_length(initializer->value) + 1;
                     if (capacity != 0 && required > capacity) {
                         add_diagnostic(diagnostics, initializer->line, 1,
                                        "string initializer needs %zu char array elements, got %zu",

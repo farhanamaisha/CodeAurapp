@@ -58,6 +58,21 @@ static AstNode *block(Parser *p) {
     return node;
 }
 
+static AstNode *array_initializer(Parser *p, int line) {
+    AstNode *initializer = ast_node(AST_INITIALIZER_LIST, NULL, line);
+    expect(p, TOKEN_LBRACE, "expected '{' before array initializer");
+    if (check(p, TOKEN_RBRACE)) {
+        add_diagnostic(p->diagnostics, peek(p)->line, peek(p)->column,
+                       "array initializer cannot be empty");
+    } else {
+        do {
+            ast_add_child(initializer, expression(p));
+        } while (match(p, TOKEN_COMMA) && !check(p, TOKEN_RBRACE));
+    }
+    expect(p, TOKEN_RBRACE, "expected '}' after array initializer");
+    return initializer;
+}
+
 static AstNode *declaration_item(Parser *p, const Token *type) {
     bool pointer = match(p, TOKEN_STAR);
     if (!expect(p, TOKEN_IDENTIFIER, "expected variable name")) {
@@ -82,7 +97,11 @@ static AstNode *declaration_item(Parser *p, const Token *type) {
         }
         expect(p, TOKEN_RBRACKET, "expected ']' after array size");
         if (match(p, TOKEN_ASSIGN)) {
-            ast_add_child(array, expression(p));
+            if (check(p, TOKEN_LBRACE)) {
+                ast_add_child(array, array_initializer(p, name->line));
+            } else {
+                ast_add_child(array, expression(p));
+            }
         }
         return array;
     }
