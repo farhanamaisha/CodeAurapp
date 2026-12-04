@@ -170,9 +170,10 @@ std::string SemanticAnalyzer::checkExpression(const std::shared_ptr<ASTNode>& no
     }
 
     const std::string& type = node->getType();
-    if (type == "LITERAL") {
-        return getLiteralType(node->getValue());
-    }
+    if (type == "INTEGER_LITERAL") return "int";
+    if (type == "FLOAT_LITERAL") return "float";
+    if (type == "BOOLEAN_LITERAL") return "bool";
+    if (type == "STRING_LITERAL") return "string";
     if (type == "IDENTIFIER") {
         const Symbol* symbol = symbolTable_.lookup(node->getValue());
         if (symbol == nullptr) {
@@ -268,16 +269,6 @@ std::string SemanticAnalyzer::checkBinaryExpression(const std::shared_ptr<ASTNod
 
     error(node, "Unknown operator: " + op);
     return "";
-}
-
-std::string SemanticAnalyzer::getLiteralType(const std::string& value) const {
-    if (value == "true" || value == "false") {
-        return "bool";
-    }
-    if (value.find('.') != std::string::npos) {
-        return "float";
-    }
-    return "int";
 }
 
 bool SemanticAnalyzer::isNumeric(const std::string& type) const {

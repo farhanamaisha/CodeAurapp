@@ -145,7 +145,8 @@ std::string TACGenerator::generateExpression(const std::shared_ptr<ASTNode>& nod
     }
 
     const std::string& type = node->getType();
-    if (type == "LITERAL" || type == "IDENTIFIER") {
+    if (type == "LITERAL" || type == "INTEGER_LITERAL" || type == "FLOAT_LITERAL" ||
+        type == "BOOLEAN_LITERAL" || type == "STRING_LITERAL" || type == "IDENTIFIER") {
         return node->getValue();
     }
 

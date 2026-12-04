@@ -21,6 +21,17 @@ add_test(NAME cpp_input_sample COMMAND cpp_compiler ${CMAKE_CURRENT_SOURCE_DIR}/
 set_tests_properties(cpp_input_sample PROPERTIES PASS_REGULAR_EXPRESSION "\"success\":true.*READ firstName.*READ age.*READLINE fullName")
 add_test(NAME cpp_optimized_sample COMMAND cpp_compiler ${CMAKE_CURRENT_SOURCE_DIR}/tests/sample_optimized.cpp)
 set_tests_properties(cpp_optimized_sample PROPERTIES PASS_REGULAR_EXPRESSION "t1 = 3")
+add_test(NAME cpp_runtime_output COMMAND cpp_compiler ${CMAKE_CURRENT_SOURCE_DIR}/tests/sample_runtime.cpp)
+set_tests_properties(cpp_runtime_output PROPERTIES PASS_REGULAR_EXPRESSION "\"programOutput\":\\[\"Sum: 3.14 = 3\",\"OK\"\\]")
+add_test(
+    NAME cpp_runtime_input
+    COMMAND ${CMAKE_COMMAND}
+        -DCOMPILER=$<TARGET_FILE:cpp_compiler>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/sample_runtime_input.cpp
+        -DINPUT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/sample_runtime_input.txt
+        -DEXPECTED_OUTPUT=Hello,\ Ada!
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_runtime_output.cmake
+)
 
 function(add_invalid_compiler_test name source expected_error)
     add_test(

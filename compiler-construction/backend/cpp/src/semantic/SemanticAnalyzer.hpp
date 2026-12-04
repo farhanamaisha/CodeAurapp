@@ -27,7 +27,6 @@ private:
     std::string checkExpression(const std::shared_ptr<ASTNode>& node);
     std::string checkUnaryExpression(const std::shared_ptr<ASTNode>& node);
     std::string checkBinaryExpression(const std::shared_ptr<ASTNode>& node);
-    std::string getLiteralType(const std::string& value) const;
     bool isNumeric(const std::string& type) const;
     bool isCompatible(const std::string& target, const std::string& source) const;
     void error(const std::shared_ptr<ASTNode>& node, const std::string& message);

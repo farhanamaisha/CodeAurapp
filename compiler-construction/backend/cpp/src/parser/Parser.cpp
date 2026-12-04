@@ -437,7 +437,12 @@ std::shared_ptr<ASTNode> Parser::parseUnary() {
 std::shared_ptr<ASTNode> Parser::parsePrimary() {
     if (match({TokenType::INTEGER_LITERAL, TokenType::FLOAT_LITERAL, TokenType::STRING_LITERAL, TokenType::BOOLEAN_LITERAL})) {
         Token literal = previous();
-        return makeNode("LITERAL", literal.lexeme, literal.line);
+        std::string literalType;
+        if (literal.type == TokenType::INTEGER_LITERAL) literalType = "INTEGER_LITERAL";
+        else if (literal.type == TokenType::FLOAT_LITERAL) literalType = "FLOAT_LITERAL";
+        else if (literal.type == TokenType::STRING_LITERAL) literalType = "STRING_LITERAL";
+        else literalType = "BOOLEAN_LITERAL";
+        return makeNode(literalType, literal.lexeme, literal.line);
     }
 
     if (check(TokenType::IDENTIFIER)) {
