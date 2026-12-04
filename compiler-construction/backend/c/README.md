@@ -15,7 +15,7 @@ Supported constructs:
 - `int main(void)` program entry point
 - Function calls and `return` statements
 - assignments and arithmetic/logical expressions
-- `if`/`else`, `while`, `do`/`while`, and `for`
+- `if`/`else`, `while`, `do`/`while`, `for`, `break`, and `continue`
 - `printf(expression);`
 - `scanf(format, &variable[, &variable]);`
 - `printf(expression);` or `printf(format, expression[, expression]);`

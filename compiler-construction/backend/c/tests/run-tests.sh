@@ -122,6 +122,30 @@ run_do_while_test() {
     pass_count=$((pass_count + 1))
 }
 
+run_break_continue_test() {
+    output="$tmp_dir/break_continue.out"
+    "$compiler" --run "$tests_dir/break_continue.c" >"$output" \
+        2>"$tmp_dir/break_continue.err"
+    assert_contains "$output" "BREAK	break"
+    assert_contains "$output" "CONTINUE	continue"
+    assert_contains "$output" "B END_WHILE"
+    assert_contains "$output" "B WHILE"
+    assert_contains "$output" "B END_DO"
+    assert_contains "$output" "B COND_DO"
+    assert_contains "$output" "B END_FOR"
+    assert_contains "$output" "B UPDATE_FOR"
+    assert_contains "$output" "BEQ IF_FALSE"
+    assert_contains "$output" "IF_END"
+    if ! grep -Fxq "37" "$output" ||
+       ! grep -Fxq "5" "$output" ||
+       ! grep -Fxq "3" "$output"; then
+        printf 'Unexpected break/continue execution output\n' >&2
+        exit 1
+    fi
+    assert_contains "$output" "Status: compiled and executed successfully"
+    pass_count=$((pass_count + 1))
+}
+
 run_even_odd_test() {
     output="$tmp_dir/even_odd.out"
     "$compiler" "$tests_dir/even_odd.c" >"$output" \
@@ -176,6 +200,7 @@ run_preprocessor_test
 run_execution_test
 run_input_test
 run_do_while_test
+run_break_continue_test
 run_even_odd_test
 run_optimization_test
 run_invalid_test invalid_semantic "cannot initialize int variable with bool value"
@@ -185,5 +210,7 @@ run_invalid_test invalid_scope "undeclared variable 'hidden'"
 run_invalid_test invalid_function "function 'get_value' expects 0 argument(s), got 1"
 run_invalid_test invalid_char "character literal must contain one character"
 run_invalid_test invalid_pointer "incompatible assignment to indexed or dereferenced value"
+run_invalid_test invalid_break "'break' statement not within a loop"
+run_invalid_test invalid_continue "'continue' statement not within a loop"
 
 printf 'C backend tests passed: %d\n' "$pass_count"

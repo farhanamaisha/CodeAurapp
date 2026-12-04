@@ -44,6 +44,7 @@ static Symbol *symbols;
 static FunctionInfo *functions;
 static int scope_depth;
 static int active_function_id;
+static int active_loop_depth;
 static ValueType active_return_type;
 static bool active_return_seen;
 
@@ -453,6 +454,18 @@ static void analyze_node(const AstNode *node,
         case AST_CALL:
             expression_type(node, diagnostics);
             break;
+        case AST_BREAK:
+            if (active_loop_depth == 0) {
+                add_diagnostic(diagnostics, node->line, 1,
+                               "'break' statement not within a loop");
+            }
+            break;
+        case AST_CONTINUE:
+            if (active_loop_depth == 0) {
+                add_diagnostic(diagnostics, node->line, 1,
+                               "'continue' statement not within a loop");
+            }
+            break;
         case AST_RETURN: {
             active_return_seen = true;
             bool has_value = node->child_count > 0 &&
@@ -477,7 +490,6 @@ static void analyze_node(const AstNode *node,
             break;
         }
         case AST_IF:
-        case AST_WHILE:
             if (expression_type(node->children[0], diagnostics) != TYPE_BOOL) {
                 add_diagnostic(diagnostics, node->line, 1,
                                "condition must be bool");
@@ -486,8 +498,19 @@ static void analyze_node(const AstNode *node,
                 analyze_node(node->children[i], diagnostics);
             }
             break;
-        case AST_DO_WHILE:
+        case AST_WHILE:
+            if (expression_type(node->children[0], diagnostics) != TYPE_BOOL) {
+                add_diagnostic(diagnostics, node->line, 1,
+                               "condition must be bool");
+            }
+            active_loop_depth++;
             analyze_node(node->children[1], diagnostics);
+            active_loop_depth--;
+            break;
+        case AST_DO_WHILE:
+            active_loop_depth++;
+            analyze_node(node->children[1], diagnostics);
+            active_loop_depth--;
             if (expression_type(node->children[0], diagnostics) != TYPE_BOOL) {
                 add_diagnostic(diagnostics, node->line, 1,
                                "condition must be bool");
@@ -501,7 +524,9 @@ static void analyze_node(const AstNode *node,
                                "for condition must be bool");
             }
             analyze_node(node->children[2], diagnostics);
+            active_loop_depth++;
             analyze_node(node->children[3], diagnostics);
+            active_loop_depth--;
             break;
         case AST_PRINT:
             for (size_t i = 0; i < node->child_count; i++) {
@@ -601,6 +626,7 @@ static void analyze_function(const AstNode *node,
     active_function_id = function_id;
     active_return_type = declared_type(node->children[0]->value);
     active_return_seen = false;
+    active_loop_depth = 0;
     scope_depth = 0;
 
     const AstNode *parameters = node->children[0];

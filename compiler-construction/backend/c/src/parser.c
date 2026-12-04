@@ -271,6 +271,13 @@ static AstNode *return_statement(Parser *p) {
     return node;
 }
 
+static AstNode *loop_control_statement(Parser *p, AstKind kind) {
+    const Token *token = advance(p);
+    AstNode *node = ast_node(kind, token->lexeme, token->line);
+    expect(p, TOKEN_SEMICOLON, "expected ';' after loop control statement");
+    return node;
+}
+
 static AstNode *if_statement(Parser *p) {
     const Token *token = advance(p);
     expect(p, TOKEN_LPAREN, "expected '(' after if");
@@ -359,6 +366,10 @@ static AstNode *statement(Parser *p) {
     if (is_value_type(peek(p)->type)) return declaration(p, true);
     if (check(p, TOKEN_PRINTF)) return print_statement(p);
     if (check(p, TOKEN_SCANF)) return input_statement(p);
+    if (check(p, TOKEN_BREAK))
+        return loop_control_statement(p, AST_BREAK);
+    if (check(p, TOKEN_CONTINUE))
+        return loop_control_statement(p, AST_CONTINUE);
     if (check(p, TOKEN_RETURN)) return return_statement(p);
     if (check(p, TOKEN_IF)) return if_statement(p);
     if (check(p, TOKEN_WHILE)) return while_statement(p);
