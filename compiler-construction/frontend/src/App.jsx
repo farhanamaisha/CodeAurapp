@@ -246,9 +246,10 @@ export default function App() {
         setInputSubmitted(true);
 
         try {
-            const apiUrl =
-                import.meta.env.VITE_API_URL ||
-                "https://codeaurapp.onrender.com/api/compile";
+            const apiUrl = import.meta.env.DEV
+                ? "/api/compile"
+                : import.meta.env.VITE_API_URL ||
+                  "https://codeaurapp.onrender.com/api/compile";
 
             const response = await fetch(apiUrl, {
                 method: "POST",
