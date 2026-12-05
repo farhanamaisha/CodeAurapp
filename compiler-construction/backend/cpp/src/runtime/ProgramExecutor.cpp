@@ -15,7 +15,7 @@ namespace compiler_cpp {
 
 namespace {
 
-using Value = std::variant<std::int32_t, double, bool, std::string>;
+using Value = std::variant<std::int32_t, double, bool, char, std::string>;
 
 struct Variable {
     std::string type;
@@ -62,7 +62,7 @@ struct ProgramExecutor::Impl {
     }
 
     void executeNode(const std::shared_ptr<ASTNode>& node) {
-        if (!node || returned) {
+        if (!node || returned || continuing || breaking) {
             return;
         }
         tick(node);
@@ -73,7 +73,7 @@ struct ProgramExecutor::Impl {
         if (type == "PROGRAM" || type == "MAIN_FUNCTION" || type == "DECLARATION_LIST") {
             for (const auto& child : children) {
                 executeNode(child);
-                if (returned) return;
+                if (returned || continuing || breaking) return;
             }
             return;
         }
@@ -81,7 +81,7 @@ struct ProgramExecutor::Impl {
             scopes.emplace_back();
             for (const auto& child : children) {
                 executeNode(child);
-                if (returned) break;
+                if (returned || continuing || breaking) break;
             }
             scopes.pop_back();
             return;
@@ -134,6 +134,11 @@ struct ProgramExecutor::Impl {
             while (asBool(evaluate(children.front()), node) && !returned) {
                 tick(node);
                 executeNode(children[1]);
+                if (breaking) {
+                    breaking = false;
+                    break;
+                }
+                continuing = false;
             }
             return;
         }
@@ -146,6 +151,14 @@ struct ProgramExecutor::Impl {
                 evaluate(children.front());
             }
             returned = true;
+            return;
+        }
+        if (type == "CONTINUE") {
+            continuing = true;
+            return;
+        }
+        if (type == "BREAK") {
+            breaking = true;
             return;
         }
         if (type == "EMPTY") {
@@ -168,6 +181,11 @@ struct ProgramExecutor::Impl {
             tick(node);
             executeNode(children[3]);
             if (returned) break;
+            if (breaking) {
+                breaking = false;
+                break;
+            }
+            continuing = false;
             executeNode(children[2]);
         }
         scopes.pop_back();
@@ -183,6 +201,7 @@ struct ProgramExecutor::Impl {
         if (node->getValue() == "int") initialValue = std::int32_t{0};
         else if (node->getValue() == "float") initialValue = 0.0;
         else if (node->getValue() == "bool") initialValue = false;
+        else if (node->getValue() == "char") initialValue = '\0';
         else if (node->getValue() == "string") initialValue = std::string{};
         else throw std::runtime_error(runtimeMessage(node, "unsupported variable type."));
 
@@ -228,7 +247,37 @@ struct ProgramExecutor::Impl {
             return variable->value;
         }
         if (type == "BOOLEAN_LITERAL") return value == "true";
+        if (type == "CHARACTER_LITERAL") {
+            if (value.size() != 1) {
+                throw std::runtime_error(runtimeMessage(node, "invalid character literal."));
+            }
+            return value.front();
+        }
         if (type == "STRING_LITERAL" || type == "LITERAL") return value;
+        if (type == "STRING_LENGTH") {
+            const Value stringValue = evaluate(children.front());
+            if (!std::holds_alternative<std::string>(stringValue)) {
+                throw std::runtime_error(runtimeMessage(node, "length() requires a string value."));
+            }
+            const std::size_t length = std::get<std::string>(stringValue).size();
+            if (length > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+                throw std::runtime_error(runtimeMessage(node, "string length is out of range."));
+            }
+            return static_cast<std::int32_t>(length);
+        }
+        if (type == "STRING_INDEX") {
+            const Value stringValue = evaluate(children.front());
+            const Value indexValue = evaluate(children.back());
+            if (!std::holds_alternative<std::string>(stringValue) || !isInteger(indexValue)) {
+                throw std::runtime_error(runtimeMessage(node, "string indexing requires a string and integer index."));
+            }
+            const std::string& string = std::get<std::string>(stringValue);
+            const std::int32_t index = std::get<std::int32_t>(indexValue);
+            if (index < 0 || static_cast<std::size_t>(index) >= string.size()) {
+                throw std::runtime_error(runtimeMessage(node, "string index is out of range."));
+            }
+            return string[static_cast<std::size_t>(index)];
+        }
         if (type == "FLOAT_LITERAL") {
             try {
                 return std::stod(value);
@@ -305,6 +354,15 @@ struct ProgramExecutor::Impl {
             return op == "==" ? equal : !equal;
         }
 
+        if (std::holds_alternative<char>(left) && std::holds_alternative<char>(right)) {
+            const char lhs = std::get<char>(left);
+            const char rhs = std::get<char>(right);
+            if (op == "<") return lhs < rhs;
+            if (op == ">") return lhs > rhs;
+            if (op == "<=") return lhs <= rhs;
+            if (op == ">=") return lhs >= rhs;
+        }
+
         if (!isNumeric(left) || !isNumeric(right)) {
             throw std::runtime_error(runtimeMessage(node, "operator '" + op + "' requires numeric operands."));
         }
@@ -370,6 +428,7 @@ struct ProgramExecutor::Impl {
         if ((targetType == "int" && std::holds_alternative<std::int32_t>(value)) ||
             (targetType == "float" && std::holds_alternative<double>(value)) ||
             (targetType == "bool" && std::holds_alternative<bool>(value)) ||
+            (targetType == "char" && std::holds_alternative<char>(value)) ||
             (targetType == "string" && std::holds_alternative<std::string>(value))) {
             return value;
         }
@@ -422,6 +481,7 @@ struct ProgramExecutor::Impl {
     std::string valueToString(const Value& value) const {
         if (std::holds_alternative<std::string>(value)) return std::get<std::string>(value);
         if (std::holds_alternative<bool>(value)) return std::get<bool>(value) ? "1" : "0";
+        if (std::holds_alternative<char>(value)) return std::string(1, std::get<char>(value));
         std::ostringstream stream;
         if (std::holds_alternative<std::int32_t>(value)) {
             stream << std::get<std::int32_t>(value);
@@ -443,6 +503,8 @@ struct ProgramExecutor::Impl {
     std::string output;
     std::size_t steps{0};
     bool returned{false};
+    bool continuing{false};
+    bool breaking{false};
 };
 
 ProgramExecutor::ProgramExecutor(const std::string& input)

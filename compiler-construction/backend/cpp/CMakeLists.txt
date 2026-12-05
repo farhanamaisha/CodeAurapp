@@ -23,6 +23,23 @@ add_test(NAME cpp_optimized_sample COMMAND cpp_compiler ${CMAKE_CURRENT_SOURCE_D
 set_tests_properties(cpp_optimized_sample PROPERTIES PASS_REGULAR_EXPRESSION "t1 = 3")
 add_test(NAME cpp_runtime_output COMMAND cpp_compiler ${CMAKE_CURRENT_SOURCE_DIR}/tests/sample_runtime.cpp)
 set_tests_properties(cpp_runtime_output PROPERTIES PASS_REGULAR_EXPRESSION "\"programOutput\":\\[\"Sum: 3.14 = 3\",\"OK\"\\]")
+add_test(NAME cpp_for_loop_increment COMMAND cpp_compiler ${CMAKE_CURRENT_SOURCE_DIR}/tests/sample_for_loop.cpp)
+set_tests_properties(cpp_for_loop_increment PROPERTIES PASS_REGULAR_EXPRESSION "\"programOutput\":\\[\"012321\"\\]")
+add_test(
+    NAME cpp_for_loop_plus_assign
+    COMMAND ${CMAKE_COMMAND}
+        -DCOMPILER=$<TARGET_FILE:cpp_compiler>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/sample_for_loop_plus_assign.cpp
+        -DINPUT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/sample_for_loop_plus_assign_input.txt
+        -DEXPECTED_OUTPUT=15
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_runtime_output.cmake
+)
+add_test(NAME cpp_string_character_count COMMAND cpp_compiler ${CMAKE_CURRENT_SOURCE_DIR}/tests/sample_string_character_count.cpp)
+set_tests_properties(cpp_string_character_count PROPERTIES PASS_REGULAR_EXPRESSION "\"programOutput\":\\[\"8\"\\]")
+add_test(NAME cpp_continue_loops COMMAND cpp_compiler ${CMAKE_CURRENT_SOURCE_DIR}/tests/sample_continue.cpp)
+set_tests_properties(cpp_continue_loops PROPERTIES PASS_REGULAR_EXPRESSION "\"programOutput\":\\[\"20\"\\]")
+add_test(NAME cpp_break_loops COMMAND cpp_compiler ${CMAKE_CURRENT_SOURCE_DIR}/tests/sample_break.cpp)
+set_tests_properties(cpp_break_loops PROPERTIES PASS_REGULAR_EXPRESSION "\"programOutput\":\\[\"10\"\\]")
 add_test(
     NAME cpp_runtime_input
     COMMAND ${CMAKE_COMMAND}
@@ -48,3 +65,5 @@ add_invalid_compiler_test(cpp_invalid_semantic sample_invalid.cpp "Arithmetic op
 add_invalid_compiler_test(cpp_invalid_lexical sample_lexical_invalid.cpp "Unexpected character")
 add_invalid_compiler_test(cpp_invalid_syntax sample_syntax_invalid.cpp "expected ';'")
 add_invalid_compiler_test(cpp_invalid_scope sample_scope_invalid.cpp "Undeclared variable")
+add_invalid_compiler_test(cpp_invalid_continue sample_continue_invalid.cpp "only valid inside a loop")
+add_invalid_compiler_test(cpp_invalid_break sample_break_invalid.cpp "only valid inside a loop")

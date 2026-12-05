@@ -7,6 +7,7 @@ namespace compiler_cpp {
 std::vector<std::string> SemanticAnalyzer::analyze(const std::shared_ptr<ASTNode>& root) {
     errors_.clear();
     symbolTable_ = SymbolTable();
+    loopDepth_ = 0;
     analyzeNode(root);
     return errors_;
 }
@@ -55,6 +56,18 @@ void SemanticAnalyzer::analyzeNode(const std::shared_ptr<ASTNode>& node) {
     }
     if (type == "IF" || type == "WHILE") {
         analyzeCondition(node);
+        return;
+    }
+    if (type == "CONTINUE") {
+        if (loopDepth_ == 0) {
+            error(node, "'continue' is only valid inside a loop.");
+        }
+        return;
+    }
+    if (type == "BREAK") {
+        if (loopDepth_ == 0) {
+            error(node, "'break' is only valid inside a loop.");
+        }
         return;
     }
     if (type == "FOR") {
@@ -136,8 +149,14 @@ void SemanticAnalyzer::analyzeCondition(const std::shared_ptr<ASTNode>& node) {
         }
     }
 
+    if (node->getType() == "WHILE") {
+        ++loopDepth_;
+    }
     for (std::size_t i = 1; i < node->getChildren().size(); ++i) {
         analyzeNode(node->getChildren()[i]);
+    }
+    if (node->getType() == "WHILE") {
+        --loopDepth_;
     }
 }
 
@@ -158,7 +177,9 @@ void SemanticAnalyzer::analyzeFor(const std::shared_ptr<ASTNode>& node) {
         if (children[2]->getType() != "EMPTY") {
             analyzeNode(children[2]);
         }
+        ++loopDepth_;
         analyzeNode(children[3]);
+        --loopDepth_;
     }
 
     symbolTable_.exitScope();
@@ -174,6 +195,7 @@ std::string SemanticAnalyzer::checkExpression(const std::shared_ptr<ASTNode>& no
     if (type == "FLOAT_LITERAL") return "float";
     if (type == "BOOLEAN_LITERAL") return "bool";
     if (type == "STRING_LITERAL") return "string";
+    if (type == "CHARACTER_LITERAL") return "char";
     if (type == "IDENTIFIER") {
         const Symbol* symbol = symbolTable_.lookup(node->getValue());
         if (symbol == nullptr) {
@@ -187,6 +209,27 @@ std::string SemanticAnalyzer::checkExpression(const std::shared_ptr<ASTNode>& no
     }
     if (type == "BINARY") {
         return checkBinaryExpression(node);
+    }
+    if (type == "STRING_LENGTH") {
+        const std::string valueType = checkExpression(node->getChildren().front());
+        if (!valueType.empty() && valueType != "string") {
+            error(node, "length() requires a string value.");
+            return "";
+        }
+        return "int";
+    }
+    if (type == "STRING_INDEX") {
+        const std::string valueType = checkExpression(node->getChildren().front());
+        const std::string indexType = checkExpression(node->getChildren().back());
+        if (!valueType.empty() && valueType != "string") {
+            error(node, "String indexing requires a string value.");
+            return "";
+        }
+        if (!indexType.empty() && indexType != "int") {
+            error(node, "String index must be an int.");
+            return "";
+        }
+        return "char";
     }
 
     std::string result;
@@ -244,8 +287,9 @@ std::string SemanticAnalyzer::checkBinaryExpression(const std::shared_ptr<ASTNod
     }
 
     if (op == "<" || op == ">" || op == "<=" || op == ">=") {
-        if (!isNumeric(leftType) || !isNumeric(rightType)) {
-            error(node, "Comparison operator '" + op + "' requires numeric operands.");
+        if (!(isNumeric(leftType) && isNumeric(rightType)) &&
+            !(leftType == "char" && rightType == "char")) {
+            error(node, "Comparison operator '" + op + "' requires numeric or character operands.");
             return "";
         }
         return "bool";

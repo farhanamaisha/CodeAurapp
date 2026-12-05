@@ -18,6 +18,7 @@ public:
 private:
     SymbolTable symbolTable_;
     std::vector<std::string> errors_;
+    std::size_t loopDepth_{0};
 
     void analyzeNode(const std::shared_ptr<ASTNode>& node);
     void declareVariable(const std::shared_ptr<ASTNode>& node);

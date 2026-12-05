@@ -4,6 +4,8 @@ namespace compiler_cpp {
 
 std::vector<std::string> TACGenerator::generate(const std::shared_ptr<ASTNode>& root) {
     code_.clear();
+    continueLabels_.clear();
+    breakLabels_.clear();
     tempCount_ = 0;
     labelCount_ = 0;
     generateNode(root);
@@ -67,6 +69,18 @@ void TACGenerator::generateNode(const std::shared_ptr<ASTNode>& node) {
         generateFor(node);
         return;
     }
+    if (type == "CONTINUE") {
+        if (!continueLabels_.empty()) {
+            code_.push_back("goto " + continueLabels_.back());
+        }
+        return;
+    }
+    if (type == "BREAK") {
+        if (!breakLabels_.empty()) {
+            code_.push_back("goto " + breakLabels_.back());
+        }
+        return;
+    }
     if (type == "RETURN") {
         if (!node->getChildren().empty()) {
             code_.push_back("return " + generateExpression(node->getChildren().front()));
@@ -106,7 +120,11 @@ void TACGenerator::generateWhile(const std::shared_ptr<ASTNode>& node) {
     code_.push_back(start + ":");
     const std::string condition = generateExpression(node->getChildren().front());
     code_.push_back("ifFalse " + condition + " goto " + end);
+    continueLabels_.push_back(start);
+    breakLabels_.push_back(end);
     generateNode(node->getChildren()[1]);
+    breakLabels_.pop_back();
+    continueLabels_.pop_back();
 
     code_.push_back("goto " + start);
     code_.push_back(end + ":");
@@ -121,6 +139,7 @@ void TACGenerator::generateFor(const std::shared_ptr<ASTNode>& node) {
 
         const std::string startLabel = newLabel();
         const std::string endLabel = newLabel();
+        const std::string updateLabel = newLabel();
         code_.push_back(startLabel + ":");
 
         if (children[1]->getType() != "EMPTY") {
@@ -128,8 +147,13 @@ void TACGenerator::generateFor(const std::shared_ptr<ASTNode>& node) {
             code_.push_back("ifFalse " + condition + " goto " + endLabel);
         }
 
+        continueLabels_.push_back(updateLabel);
+        breakLabels_.push_back(endLabel);
         generateNode(children[3]);
+        breakLabels_.pop_back();
+        continueLabels_.pop_back();
 
+        code_.push_back(updateLabel + ":");
         if (children[2]->getType() != "EMPTY") {
             generateNode(children[2]);
         }
@@ -146,8 +170,17 @@ std::string TACGenerator::generateExpression(const std::shared_ptr<ASTNode>& nod
 
     const std::string& type = node->getType();
     if (type == "LITERAL" || type == "INTEGER_LITERAL" || type == "FLOAT_LITERAL" ||
-        type == "BOOLEAN_LITERAL" || type == "STRING_LITERAL" || type == "IDENTIFIER") {
+        type == "BOOLEAN_LITERAL" || type == "STRING_LITERAL" || type == "CHARACTER_LITERAL" ||
+        type == "IDENTIFIER") {
         return node->getValue();
+    }
+
+    if (type == "STRING_LENGTH") {
+        return "length(" + generateExpression(node->getChildren().front()) + ")";
+    }
+    if (type == "STRING_INDEX") {
+        return generateExpression(node->getChildren().front()) + "[" +
+            generateExpression(node->getChildren().back()) + "]";
     }
 
     if (type == "BINARY") {

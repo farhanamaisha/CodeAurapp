@@ -14,7 +14,10 @@ Included phases:
 
 This is a teaching compiler for a limited C++ subset, not a general-purpose
 C++ compiler. It supports `using namespace std;` and comma-separated scalar
-declarations such as `int a, b, sum;`. On successful compilation, it interprets
+declarations such as `int a, b, sum;`, `+=` assignments, character values,
+string indexing and `length()`, and `for` loop updates with increment/decrement
+operators, plus `break` and `continue` statements in loops. On successful
+compilation, it interprets
 the supported AST subset to return `cout` output and consume `cin` input; it
 does not execute generated pseudo-assembly or support every C++ language feature.
 Execution is bounded by a step limit and a 1 MiB output limit.

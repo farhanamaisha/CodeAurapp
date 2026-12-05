@@ -94,6 +94,7 @@ std::string Parser::parseTypeName() {
     if (match({TokenType::INT})) return "int";
     if (match({TokenType::FLOAT})) return "float";
     if (match({TokenType::BOOL})) return "bool";
+    if (match({TokenType::CHAR})) return "char";
     if (match({TokenType::STRING_TYPE})) return "string";
     errors_.push_back("Line " + std::to_string(peek().line) + ": expected a type");
     return "unknown";
@@ -145,26 +146,35 @@ std::shared_ptr<ASTNode> Parser::parseBlock() {
 
 std::shared_ptr<ASTNode> Parser::parseStatement() {
     if (check(TokenType::INT) || check(TokenType::FLOAT) || check(TokenType::BOOL) ||
+        check(TokenType::CHAR) ||
         check(TokenType::STRING_TYPE) || isStdQualified(TokenType::STRING_TYPE)) {
         return parseDeclaration();
     }
     if (check(TokenType::IDENTIFIER)) {
         const std::size_t saved = index_;
-        const std::string nextLexeme = tokens_[index_ + 1].lexeme;
-        if (index_ + 1 < tokens_.size() && tokens_[index_ + 1].type == TokenType::ASSIGN) {
+        if (index_ + 1 < tokens_.size() &&
+            (tokens_[index_ + 1].type == TokenType::ASSIGN ||
+             tokens_[index_ + 1].type == TokenType::PLUS_ASSIGN)) {
             return parseAssignment();
         }
         if (index_ + 1 < tokens_.size() && tokens_[index_ + 1].type == TokenType::LPAREN) {
             return parseExpression();
         }
-        if (index_ + 1 < tokens_.size() && nextLexeme == "++") {
+        if (index_ + 1 < tokens_.size() &&
+            (tokens_[index_ + 1].type == TokenType::INCREMENT ||
+             tokens_[index_ + 1].type == TokenType::DECREMENT)) {
             return parseAssignment();
         }
         index_ = saved;
     }
+    if (check(TokenType::INCREMENT) || check(TokenType::DECREMENT)) {
+        return parseAssignment();
+    }
     if (check(TokenType::IF)) return parseIfStatement();
     if (check(TokenType::WHILE)) return parseWhileStatement();
     if (check(TokenType::FOR)) return parseForStatement();
+    if (check(TokenType::CONTINUE)) return parseContinueStatement();
+    if (check(TokenType::BREAK)) return parseBreakStatement();
     if (check(TokenType::COUT) || isStdQualified(TokenType::COUT)) return parsePrintStatement();
     if (check(TokenType::CIN) || isStdQualified(TokenType::CIN)) return parseInputStatement();
     if (check(TokenType::GETLINE) || isStdQualified(TokenType::GETLINE)) return parseGetlineStatement();
@@ -210,10 +220,34 @@ std::shared_ptr<ASTNode> Parser::parseAssignment() {
 }
 
 std::shared_ptr<ASTNode> Parser::parseAssignment(bool consumeSemicolon) {
+    const bool prefixIncrement = check(TokenType::INCREMENT) || check(TokenType::DECREMENT);
+    Token operation;
+    if (prefixIncrement) {
+        operation = advance();
+    }
+
     Token identifier = consume(TokenType::IDENTIFIER, "expected identifier in assignment");
-    consume(TokenType::ASSIGN, "expected '=' in assignment");
     auto assignment = makeNode("ASSIGNMENT", identifier.lexeme, identifier.line);
-    assignment->addChild(parseExpression());
+
+    if (prefixIncrement || check(TokenType::INCREMENT) || check(TokenType::DECREMENT)) {
+        if (!prefixIncrement) {
+            operation = advance();
+        }
+        auto expression = makeNode("BINARY",
+            operation.type == TokenType::INCREMENT ? "+" : "-", operation.line);
+        expression->addChild(makeNode("IDENTIFIER", identifier.lexeme, identifier.line));
+        expression->addChild(makeNode("INTEGER_LITERAL", "1", operation.line));
+        assignment->addChild(expression);
+    } else if (match({TokenType::PLUS_ASSIGN})) {
+        auto expression = makeNode("BINARY", "+", identifier.line);
+        expression->addChild(makeNode("IDENTIFIER", identifier.lexeme, identifier.line));
+        expression->addChild(parseExpression());
+        assignment->addChild(expression);
+    } else {
+        consume(TokenType::ASSIGN, "expected '=' in assignment");
+        assignment->addChild(parseExpression());
+    }
+
     if (consumeSemicolon) {
         consume(TokenType::SEMICOLON, "expected ';' after assignment");
     }
@@ -250,6 +284,7 @@ std::shared_ptr<ASTNode> Parser::parseForStatement() {
 
     if (!check(TokenType::SEMICOLON)) {
         if (check(TokenType::INT) || check(TokenType::FLOAT) || check(TokenType::BOOL) ||
+            check(TokenType::CHAR) ||
             check(TokenType::STRING_TYPE) || isStdQualified(TokenType::STRING_TYPE)) {
             forNode->addChild(parseDeclaration(false));
         } else {
@@ -275,6 +310,18 @@ std::shared_ptr<ASTNode> Parser::parseForStatement() {
     consume(TokenType::RPAREN, "expected ')' after for update");
     forNode->addChild(parseStatement());
     return forNode;
+}
+
+std::shared_ptr<ASTNode> Parser::parseContinueStatement() {
+    Token keyword = consume(TokenType::CONTINUE, "expected 'continue'");
+    consume(TokenType::SEMICOLON, "expected ';' after continue");
+    return makeNode("CONTINUE", "", keyword.line);
+}
+
+std::shared_ptr<ASTNode> Parser::parseBreakStatement() {
+    Token keyword = consume(TokenType::BREAK, "expected 'break'");
+    consume(TokenType::SEMICOLON, "expected ';' after break");
+    return makeNode("BREAK", "", keyword.line);
 }
 
 std::shared_ptr<ASTNode> Parser::parsePrintStatement() {
@@ -435,30 +482,53 @@ std::shared_ptr<ASTNode> Parser::parseUnary() {
 }
 
 std::shared_ptr<ASTNode> Parser::parsePrimary() {
-    if (match({TokenType::INTEGER_LITERAL, TokenType::FLOAT_LITERAL, TokenType::STRING_LITERAL, TokenType::BOOLEAN_LITERAL})) {
+    std::shared_ptr<ASTNode> expression;
+    if (match({TokenType::INTEGER_LITERAL, TokenType::FLOAT_LITERAL, TokenType::STRING_LITERAL,
+               TokenType::CHARACTER_LITERAL, TokenType::BOOLEAN_LITERAL})) {
         Token literal = previous();
         std::string literalType;
         if (literal.type == TokenType::INTEGER_LITERAL) literalType = "INTEGER_LITERAL";
         else if (literal.type == TokenType::FLOAT_LITERAL) literalType = "FLOAT_LITERAL";
         else if (literal.type == TokenType::STRING_LITERAL) literalType = "STRING_LITERAL";
+        else if (literal.type == TokenType::CHARACTER_LITERAL) literalType = "CHARACTER_LITERAL";
         else literalType = "BOOLEAN_LITERAL";
-        return makeNode(literalType, literal.lexeme, literal.line);
-    }
-
-    if (check(TokenType::IDENTIFIER)) {
+        expression = makeNode(literalType, literal.lexeme, literal.line);
+    } else if (check(TokenType::IDENTIFIER)) {
         Token ident = advance();
-        return makeNode("IDENTIFIER", ident.lexeme, ident.line);
-    }
-
-    if (match({TokenType::LPAREN})) {
+        expression = makeNode("IDENTIFIER", ident.lexeme, ident.line);
+    } else if (match({TokenType::LPAREN})) {
         auto expr = parseExpression();
         consume(TokenType::RPAREN, "expected ')' after expression");
-        return expr;
+        expression = expr;
+    } else {
+        errors_.push_back("Line " + std::to_string(peek().line) + ": unexpected token in expression");
+        advance();
+        return makeNode("UNKNOWN");
     }
 
-    errors_.push_back("Line " + std::to_string(peek().line) + ": unexpected token in expression");
-    advance();
-    return makeNode("UNKNOWN");
+    while (true) {
+        if (match({TokenType::LBRACKET})) {
+            auto index = parseExpression();
+            consume(TokenType::RBRACKET, "expected ']' after string index");
+            auto stringIndex = makeNode("STRING_INDEX", "", expression->getLine());
+            stringIndex->addChild(expression);
+            stringIndex->addChild(index);
+            expression = stringIndex;
+        } else if (match({TokenType::DOT})) {
+            Token member = consume(TokenType::IDENTIFIER, "expected string member after '.'");
+            if (member.lexeme != "length") {
+                errors_.push_back("Line " + std::to_string(member.line) + ": only string 'length()' is supported");
+            }
+            consume(TokenType::LPAREN, "expected '(' after string member");
+            consume(TokenType::RPAREN, "expected ')' after string member");
+            auto length = makeNode("STRING_LENGTH", "", member.line);
+            length->addChild(expression);
+            expression = length;
+        } else {
+            break;
+        }
+    }
+    return expression;
 }
 
 }  // namespace compiler_cpp

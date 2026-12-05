@@ -86,10 +86,13 @@ Token Lexer::readIdentifierOrKeyword() {
     if (value == "int") return {TokenType::INT, value, startLine, startColumn};
     if (value == "float") return {TokenType::FLOAT, value, startLine, startColumn};
     if (value == "bool") return {TokenType::BOOL, value, startLine, startColumn};
+    if (value == "char") return {TokenType::CHAR, value, startLine, startColumn};
     if (value == "if") return {TokenType::IF, value, startLine, startColumn};
     if (value == "else") return {TokenType::ELSE, value, startLine, startColumn};
     if (value == "while") return {TokenType::WHILE, value, startLine, startColumn};
     if (value == "for") return {TokenType::FOR, value, startLine, startColumn};
+    if (value == "continue") return {TokenType::CONTINUE, value, startLine, startColumn};
+    if (value == "break") return {TokenType::BREAK, value, startLine, startColumn};
     if (value == "return") return {TokenType::RETURN, value, startLine, startColumn};
     if (value == "main") return {TokenType::MAIN, value, startLine, startColumn};
     if (value == "cout") return {TokenType::COUT, value, startLine, startColumn};
@@ -167,11 +170,59 @@ Token Lexer::readString() {
     return {TokenType::UNKNOWN, value, startLine, startColumn};
 }
 
+Token Lexer::readCharacter() {
+    const int startLine = line_;
+    const int startColumn = column_;
+    advance();
+
+    std::string value;
+    if (!isAtEnd() && peek() != '\'' && peek() != '\n') {
+        char character = advance();
+        if (character == '\\' && !isAtEnd()) {
+            const char escaped = advance();
+            if (escaped == 'n') value.push_back('\n');
+            else if (escaped == 't') value.push_back('\t');
+            else if (escaped == '\'') value.push_back('\'');
+            else if (escaped == '\\') value.push_back('\\');
+            else value.push_back(escaped);
+        } else {
+            value.push_back(character);
+        }
+    }
+
+    if (value.empty() || peek() != '\'') {
+        errors_.push_back("Invalid character literal at line " + std::to_string(startLine));
+        while (!isAtEnd() && peek() != '\'' && peek() != '\n') {
+            advance();
+        }
+        if (peek() == '\'') advance();
+        return {TokenType::UNKNOWN, value, startLine, startColumn};
+    }
+
+    advance();
+    return {TokenType::CHARACTER_LITERAL, value, startLine, startColumn};
+}
+
 Token Lexer::readOperator() {
     const int startLine = line_;
     const int startColumn = column_;
     const std::string remaining = source_.substr(index_);
 
+    if (remaining.rfind("++", 0) == 0) {
+        advance();
+        advance();
+        return {TokenType::INCREMENT, "++", startLine, startColumn};
+    }
+    if (remaining.rfind("--", 0) == 0) {
+        advance();
+        advance();
+        return {TokenType::DECREMENT, "--", startLine, startColumn};
+    }
+    if (remaining.rfind("+=", 0) == 0) {
+        advance();
+        advance();
+        return {TokenType::PLUS_ASSIGN, "+=", startLine, startColumn};
+    }
     if (remaining.rfind("&&", 0) == 0) {
         advance();
         advance();
@@ -229,10 +280,13 @@ Token Lexer::readOperator() {
         case '<': return {TokenType::LESS, "<", startLine, startColumn};
         case '>': return {TokenType::GREATER, ">", startLine, startColumn};
         case '!': return {TokenType::NOT, "!", startLine, startColumn};
+        case '.': return {TokenType::DOT, ".", startLine, startColumn};
         case '(': return {TokenType::LPAREN, "(", startLine, startColumn};
         case ')': return {TokenType::RPAREN, ")", startLine, startColumn};
         case '{': return {TokenType::LBRACE, "{", startLine, startColumn};
         case '}': return {TokenType::RBRACE, "}", startLine, startColumn};
+        case '[': return {TokenType::LBRACKET, "[", startLine, startColumn};
+        case ']': return {TokenType::RBRACKET, "]", startLine, startColumn};
         case ';': return {TokenType::SEMICOLON, ";", startLine, startColumn};
         case ',': return {TokenType::COMMA, ",", startLine, startColumn};
         default: {
@@ -275,6 +329,10 @@ std::vector<Token> Lexer::tokenize() {
         }
         if (c == '"') {
             tokens.push_back(readString());
+            continue;
+        }
+        if (c == '\'') {
+            tokens.push_back(readCharacter());
             continue;
         }
 
