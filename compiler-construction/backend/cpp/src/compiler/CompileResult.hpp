@@ -16,6 +16,8 @@ struct CompileResult {
     std::shared_ptr<ASTNode> ast;
     std::vector<Symbol> symbols;
     std::vector<std::string> errors;
+    std::vector<std::string> runtimeErrors;
+    std::vector<std::string> programOutput;
     std::vector<std::string> tac;
     std::vector<std::string> optimizedTac;
     std::vector<std::string> code;

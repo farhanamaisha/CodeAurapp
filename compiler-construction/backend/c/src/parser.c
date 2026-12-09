@@ -58,6 +58,21 @@ static AstNode *block(Parser *p) {
     return node;
 }
 
+static AstNode *array_initializer(Parser *p, int line) {
+    AstNode *initializer = ast_node(AST_INITIALIZER_LIST, NULL, line);
+    expect(p, TOKEN_LBRACE, "expected '{' before array initializer");
+    if (check(p, TOKEN_RBRACE)) {
+        add_diagnostic(p->diagnostics, peek(p)->line, peek(p)->column,
+                       "array initializer cannot be empty");
+    } else {
+        do {
+            ast_add_child(initializer, expression(p));
+        } while (match(p, TOKEN_COMMA) && !check(p, TOKEN_RBRACE));
+    }
+    expect(p, TOKEN_RBRACE, "expected '}' after array initializer");
+    return initializer;
+}
+
 static AstNode *declaration_item(Parser *p, const Token *type) {
     bool pointer = match(p, TOKEN_STAR);
     if (!expect(p, TOKEN_IDENTIFIER, "expected variable name")) {
@@ -75,8 +90,19 @@ static AstNode *declaration_item(Parser *p, const Token *type) {
         AstNode *array = ast_node(AST_ARRAY_DECL, array_type,
                                   type->line);
         ast_add_child(array, identifier);
-        ast_add_child(array, expression(p));
+        if (check(p, TOKEN_RBRACKET)) {
+            ast_add_child(array, empty_node(name->line));
+        } else {
+            ast_add_child(array, expression(p));
+        }
         expect(p, TOKEN_RBRACKET, "expected ']' after array size");
+        if (match(p, TOKEN_ASSIGN)) {
+            if (check(p, TOKEN_LBRACE)) {
+                ast_add_child(array, array_initializer(p, name->line));
+            } else {
+                ast_add_child(array, expression(p));
+            }
+        }
         return array;
     }
     AstNode *node = ast_node(AST_DECLARATION, type_name, type->line);
@@ -246,12 +272,18 @@ static AstNode *input_statement(Parser *p) {
     const Token *format = previous(p);
     AstNode *node = ast_node(AST_INPUT, format->lexeme, token->line);
     while (match(p, TOKEN_COMMA)) {
-        if (!expect(p, TOKEN_AMPERSAND, "expected '&' before scanf variable")) {
-            break;
-        }
+        bool address = match(p, TOKEN_AMPERSAND);
         if (expect(p, TOKEN_IDENTIFIER, "expected variable after '&'")) {
-            ast_add_child(node, ast_node(AST_IDENTIFIER, previous(p)->lexeme,
-                                         previous(p)->line));
+            AstNode *argument =
+                ast_node(AST_IDENTIFIER, previous(p)->lexeme,
+                         previous(p)->line);
+            if (address) {
+                AstNode *address_of =
+                    ast_node(AST_UNARY, "&", argument->line);
+                ast_add_child(address_of, argument);
+                argument = address_of;
+            }
+            ast_add_child(node, argument);
         }
     }
     expect(p, TOKEN_RPAREN, "expected ')' after scanf argument");
@@ -268,6 +300,13 @@ static AstNode *return_statement(Parser *p) {
         ast_add_child(node, expression(p));
     }
     expect(p, TOKEN_SEMICOLON, "expected ';' after return");
+    return node;
+}
+
+static AstNode *loop_control_statement(Parser *p, AstKind kind) {
+    const Token *token = advance(p);
+    AstNode *node = ast_node(kind, token->lexeme, token->line);
+    expect(p, TOKEN_SEMICOLON, "expected ';' after loop control statement");
     return node;
 }
 
@@ -289,6 +328,19 @@ static AstNode *while_statement(Parser *p) {
     ast_add_child(node, expression(p));
     expect(p, TOKEN_RPAREN, "expected ')' after condition");
     ast_add_child(node, statement(p));
+    return node;
+}
+
+static AstNode *do_while_statement(Parser *p) {
+    const Token *token = advance(p);
+    AstNode *body = statement(p);
+    expect(p, TOKEN_WHILE, "expected 'while' after do statement");
+    expect(p, TOKEN_LPAREN, "expected '(' after while");
+    AstNode *node = ast_node(AST_DO_WHILE, NULL, token->line);
+    ast_add_child(node, expression(p));
+    expect(p, TOKEN_RPAREN, "expected ')' after condition");
+    expect(p, TOKEN_SEMICOLON, "expected ';' after do-while statement");
+    ast_add_child(node, body);
     return node;
 }
 
@@ -346,9 +398,14 @@ static AstNode *statement(Parser *p) {
     if (is_value_type(peek(p)->type)) return declaration(p, true);
     if (check(p, TOKEN_PRINTF)) return print_statement(p);
     if (check(p, TOKEN_SCANF)) return input_statement(p);
+    if (check(p, TOKEN_BREAK))
+        return loop_control_statement(p, AST_BREAK);
+    if (check(p, TOKEN_CONTINUE))
+        return loop_control_statement(p, AST_CONTINUE);
     if (check(p, TOKEN_RETURN)) return return_statement(p);
     if (check(p, TOKEN_IF)) return if_statement(p);
     if (check(p, TOKEN_WHILE)) return while_statement(p);
+    if (check(p, TOKEN_DO)) return do_while_statement(p);
     if (check(p, TOKEN_FOR)) return for_statement(p);
     if (match(p, TOKEN_LBRACE)) return block(p);
     if (check(p, TOKEN_INCREMENT) || check(p, TOKEN_DECREMENT)) {

@@ -14,6 +14,8 @@ public:
 
 private:
     std::vector<std::string> code_;
+    std::vector<std::string> continueLabels_;
+    std::vector<std::string> breakLabels_;
     int tempCount_{0};
     int labelCount_{0};
 

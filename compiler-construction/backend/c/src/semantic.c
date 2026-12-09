@@ -1,5 +1,7 @@
 #include "compiler.h"
 
+#include <ctype.h>
+#include <stdint.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +31,7 @@ typedef struct Symbol {
     int line;
     int depth;
     int function_id;
+    size_t array_capacity;
     struct Symbol *next;
 } Symbol;
 
@@ -44,11 +47,21 @@ static Symbol *symbols;
 static FunctionInfo *functions;
 static int scope_depth;
 static int active_function_id;
+static int active_loop_depth;
 static ValueType active_return_type;
 static bool active_return_seen;
 
 static ValueType expression_type(const AstNode *node,
                                  DiagnosticArray *diagnostics);
+static size_t string_literal_length(const char *literal);
+static size_t array_literal_capacity(const AstNode *size_node);
+
+static size_t array_initializer_count(const AstNode *initializer) {
+    return initializer != NULL &&
+                   initializer->kind == AST_INITIALIZER_LIST
+               ? initializer->child_count
+               : 0;
+}
 
 static char *duplicate(const char *value) {
     char *copy = malloc(strlen(value) + 1);
@@ -133,6 +146,23 @@ static void declare_symbol(const AstNode *node,
     }
     symbol->name = duplicate(name);
     symbol->type = declared_type(node->value);
+    if (node->kind == AST_ARRAY_DECL) {
+        symbol->array_capacity = array_literal_capacity(node->children[1]);
+        if (node->children[1]->kind == AST_EMPTY &&
+            node->child_count > 2 &&
+            node->children[2]->kind == AST_INITIALIZER_LIST) {
+            symbol->array_capacity =
+                array_initializer_count(node->children[2]);
+        }
+        if (symbol->type == TYPE_CHAR_ARRAY &&
+            node->children[1]->kind == AST_EMPTY &&
+            node->child_count > 2 &&
+            node->children[2]->kind == AST_LITERAL &&
+            node->children[2]->value[0] == '"') {
+            symbol->array_capacity =
+                string_literal_length(node->children[2]->value) + 1;
+        }
+    }
     symbol->line = node->line;
     symbol->depth = scope_depth;
     symbol->function_id = active_function_id;
@@ -170,6 +200,7 @@ static bool compatible(ValueType target, ValueType source) {
         (target == TYPE_CHAR_ARRAY && source == TYPE_CHAR_POINTER)) {
         return true;
     }
+    if (target == TYPE_CHAR_POINTER && source == TYPE_STRING) return true;
     return false;
 }
 
@@ -216,6 +247,100 @@ static ValueType literal_type(const char *value) {
     }
     if (value[0] == '\'') return TYPE_CHAR;
     return strchr(value, '.') == NULL ? TYPE_INT : TYPE_FLOAT;
+}
+
+static size_t string_literal_length(const char *literal) {
+    size_t length = 0;
+    size_t i = 1;
+    while (literal[i] != '\0' && literal[i] != '"') {
+        if (literal[i] == '\\') {
+            i++;
+            if (literal[i] == '\0') break;
+            if (literal[i] == 'x') {
+                i++;
+                while (isxdigit((unsigned char)literal[i])) i++;
+                length++;
+                continue;
+            }
+            if (literal[i] >= '0' && literal[i] <= '7') {
+                size_t digits = 0;
+                while (digits < 3 && literal[i] >= '0' &&
+                       literal[i] <= '7') {
+                    i++;
+                    digits++;
+                }
+                length++;
+                continue;
+            }
+        }
+        i++;
+        length++;
+    }
+    return length;
+}
+
+static size_t array_literal_capacity(const AstNode *size_node) {
+    if (size_node == NULL || size_node->kind != AST_LITERAL) return 0;
+    if (size_node->value[0] == '-') return 0;
+    char *end = NULL;
+    unsigned long long value = strtoull(size_node->value, &end, 10);
+    if (end == size_node->value || *end != '\0' || value == 0 ||
+        value > (unsigned long long)SIZE_MAX) {
+        return 0;
+    }
+    return (size_t)value;
+}
+
+static bool parse_format(const char *format, bool input,
+                         char *conversions, size_t *widths,
+                         size_t *conversion_count) {
+    *conversion_count = 0;
+    if (format == NULL || format[0] != '"') return false;
+    for (size_t i = 1; format[i] != '\0' && format[i] != '"';) {
+        if (format[i] == '\\') {
+            i += format[i + 1] == '\0' ? 1 : 2;
+            continue;
+        }
+        if (format[i++] != '%') continue;
+        if (format[i] == '%') {
+            i++;
+            continue;
+        }
+        if (!input) {
+            while (strchr("-+ #0", format[i]) != NULL && format[i] != '\0') {
+                i++;
+            }
+        }
+        size_t width = 0;
+        bool has_width = false;
+        bool width_overflow = false;
+        while (isdigit((unsigned char)format[i])) {
+            has_width = true;
+            if (width <= (SIZE_MAX - 9) / 10) {
+                width = width * 10 + (size_t)(format[i] - '0');
+            } else {
+                width_overflow = true;
+            }
+            i++;
+        }
+        if (width_overflow) return false;
+        if (!input && format[i] == '.') {
+            i++;
+            while (isdigit((unsigned char)format[i])) i++;
+        }
+        char conversion = format[i++];
+        if (conversion != 'd' && conversion != 'f' &&
+            conversion != 'c' && conversion != 's') {
+            return false;
+        }
+        if (*conversion_count >= 64) return false;
+        conversions[*conversion_count] = conversion;
+        widths[*conversion_count] = input && conversion == 's' && has_width
+                                        ? width
+                                        : 0;
+        (*conversion_count)++;
+    }
+    return true;
 }
 
 static void check_call(const AstNode *node, DiagnosticArray *diagnostics) {
@@ -364,6 +489,119 @@ static ValueType expression_type(const AstNode *node,
     return TYPE_UNKNOWN;
 }
 
+static bool is_string_value(ValueType type) {
+    return type == TYPE_STRING || type == TYPE_CHAR_POINTER ||
+           type == TYPE_CHAR_ARRAY;
+}
+
+static void analyze_print(const AstNode *node,
+                          DiagnosticArray *diagnostics) {
+    if (node->value == NULL) {
+        for (size_t i = 0; i < node->child_count; i++) {
+            expression_type(node->children[i], diagnostics);
+        }
+        return;
+    }
+
+    char conversions[64];
+    size_t widths[64];
+    size_t conversion_count;
+    if (!parse_format(node->value, false, conversions, widths,
+                      &conversion_count)) {
+        add_diagnostic(diagnostics, node->line, 1,
+                       "printf supports only %%d, %%f, %%c, and %%s formats");
+        return;
+    }
+    if (conversion_count != node->child_count) {
+        add_diagnostic(diagnostics, node->line, 1,
+                       "printf format has %zu conversion(s), got %zu argument(s)",
+                       conversion_count, node->child_count);
+    }
+    size_t count = conversion_count < node->child_count
+                       ? conversion_count
+                       : node->child_count;
+    for (size_t i = 0; i < count; i++) {
+        ValueType type = expression_type(node->children[i], diagnostics);
+        char conversion = conversions[i];
+        bool valid = conversion == 's'
+                         ? is_string_value(type)
+                         : conversion == 'f'
+                               ? is_numeric(type)
+                               : conversion == 'd'
+                                     ? type == TYPE_INT || type == TYPE_CHAR ||
+                                           type == TYPE_BOOL
+                                     : type == TYPE_INT || type == TYPE_CHAR ||
+                                           type == TYPE_BOOL;
+        if (!valid && type != TYPE_UNKNOWN) {
+            add_diagnostic(diagnostics, node->children[i]->line, 1,
+                           "printf conversion %%%c does not match %s value",
+                           conversion, type_name(type));
+        }
+    }
+}
+
+static void analyze_input(const AstNode *node,
+                          DiagnosticArray *diagnostics) {
+    char conversions[64];
+    size_t widths[64];
+    size_t conversion_count;
+    if (!parse_format(node->value, true, conversions, widths,
+                      &conversion_count)) {
+        add_diagnostic(diagnostics, node->line, 1,
+                       "scanf supports only %%d, %%f, %%c, and %%s formats");
+        return;
+    }
+    if (conversion_count != node->child_count) {
+        add_diagnostic(diagnostics, node->line, 1,
+                       "scanf format has %zu conversion(s), got %zu argument(s)",
+                       conversion_count, node->child_count);
+    }
+    size_t count = conversion_count < node->child_count
+                       ? conversion_count
+                       : node->child_count;
+    for (size_t i = 0; i < count; i++) {
+        const AstNode *argument = node->children[i];
+        char conversion = conversions[i];
+        if (conversion == 's') {
+            if (argument->kind != AST_IDENTIFIER) {
+                add_diagnostic(diagnostics, argument->line, 1,
+                               "scanf %%s requires a char array without '&'");
+                continue;
+            }
+            Symbol *symbol = lookup(argument->value);
+            if (symbol == NULL) {
+                add_diagnostic(diagnostics, argument->line, 1,
+                               "undeclared variable '%s'", argument->value);
+                continue;
+            }
+            if (symbol->type != TYPE_CHAR_ARRAY) {
+                add_diagnostic(diagnostics, argument->line, 1,
+                               "scanf %%s requires a char array");
+                continue;
+            }
+            if (widths[i] != 0 &&
+                (symbol->array_capacity == 0 ||
+                 widths[i] >= symbol->array_capacity)) {
+                add_diagnostic(diagnostics, node->line, 1,
+                               "scanf %%s field width must be smaller than the char array size");
+            }
+            continue;
+        }
+
+        ValueType type = expression_type(argument, diagnostics);
+        ValueType expected = conversion == 'd'
+                                 ? TYPE_INT_POINTER
+                                 : conversion == 'f'
+                                       ? TYPE_FLOAT_POINTER
+                                       : TYPE_CHAR_POINTER;
+        if (type != expected && type != TYPE_UNKNOWN) {
+            add_diagnostic(diagnostics, argument->line, 1,
+                           "scanf conversion %%%c requires %s argument",
+                           conversion, type_name(expected));
+        }
+    }
+}
+
 static void analyze_node(const AstNode *node,
                          DiagnosticArray *diagnostics) {
     if (node == NULL) return;
@@ -390,11 +628,67 @@ static void analyze_node(const AstNode *node,
             break;
         case AST_ARRAY_DECL: {
             declare_symbol(node, diagnostics);
-            ValueType size = expression_type(node->children[1],
-                                             diagnostics);
-            if (size != TYPE_INT && size != TYPE_UNKNOWN) {
-                add_diagnostic(diagnostics, node->line, 1,
-                               "array size must be int");
+            ValueType target = declared_type(node->value);
+            const AstNode *size_node = node->children[1];
+            if (size_node->kind == AST_EMPTY) {
+                bool string_initializer =
+                    target == TYPE_CHAR_ARRAY && node->child_count > 2 &&
+                    node->children[2]->kind == AST_LITERAL &&
+                    node->children[2]->value[0] == '"';
+                bool list_initializer =
+                    node->child_count > 2 &&
+                    node->children[2]->kind == AST_INITIALIZER_LIST &&
+                    node->children[2]->child_count > 0;
+                if (!string_initializer && !list_initializer) {
+                    add_diagnostic(diagnostics, node->line, 1,
+                                   "unsized arrays require a non-empty initializer");
+                }
+            } else {
+                ValueType size = expression_type(size_node, diagnostics);
+                if (size != TYPE_INT && size != TYPE_UNKNOWN) {
+                    add_diagnostic(diagnostics, node->line, 1,
+                                   "array size must be int");
+                }
+            }
+            if (node->child_count > 2) {
+                const AstNode *initializer = node->children[2];
+                if (initializer->kind == AST_INITIALIZER_LIST) {
+                    size_t capacity = size_node->kind == AST_EMPTY
+                                          ? initializer->child_count
+                                          : array_literal_capacity(size_node);
+                    if (capacity != 0 &&
+                        initializer->child_count > capacity) {
+                        add_diagnostic(diagnostics, initializer->line, 1,
+                                       "array initializer has %zu elements, array size is %zu",
+                                       initializer->child_count, capacity);
+                    }
+                    ValueType expected = element_type(target);
+                    for (size_t i = 0; i < initializer->child_count; i++) {
+                        ValueType actual =
+                            expression_type(initializer->children[i],
+                                           diagnostics);
+                        if (actual != TYPE_UNKNOWN &&
+                            !compatible(expected, actual)) {
+                            add_diagnostic(
+                                diagnostics, initializer->children[i]->line, 1,
+                                "array element %zu expects %s, got %s",
+                                i + 1, type_name(expected), type_name(actual));
+                        }
+                    }
+                } else if (target != TYPE_CHAR_ARRAY ||
+                           initializer->kind != AST_LITERAL ||
+                           initializer->value[0] != '"') {
+                    add_diagnostic(diagnostics, initializer->line, 1,
+                                   "array initializer must be a list or char array string literal");
+                } else if (size_node->kind != AST_EMPTY) {
+                    size_t capacity = array_literal_capacity(size_node);
+                    size_t required = string_literal_length(initializer->value) + 1;
+                    if (capacity != 0 && required > capacity) {
+                        add_diagnostic(diagnostics, initializer->line, 1,
+                                       "string initializer needs %zu char array elements, got %zu",
+                                       required, capacity);
+                    }
+                }
             }
             break;
         }
@@ -453,6 +747,18 @@ static void analyze_node(const AstNode *node,
         case AST_CALL:
             expression_type(node, diagnostics);
             break;
+        case AST_BREAK:
+            if (active_loop_depth == 0) {
+                add_diagnostic(diagnostics, node->line, 1,
+                               "'break' statement not within a loop");
+            }
+            break;
+        case AST_CONTINUE:
+            if (active_loop_depth == 0) {
+                add_diagnostic(diagnostics, node->line, 1,
+                               "'continue' statement not within a loop");
+            }
+            break;
         case AST_RETURN: {
             active_return_seen = true;
             bool has_value = node->child_count > 0 &&
@@ -477,13 +783,30 @@ static void analyze_node(const AstNode *node,
             break;
         }
         case AST_IF:
-        case AST_WHILE:
             if (expression_type(node->children[0], diagnostics) != TYPE_BOOL) {
                 add_diagnostic(diagnostics, node->line, 1,
                                "condition must be bool");
             }
             for (size_t i = 1; i < node->child_count; i++) {
                 analyze_node(node->children[i], diagnostics);
+            }
+            break;
+        case AST_WHILE:
+            if (expression_type(node->children[0], diagnostics) != TYPE_BOOL) {
+                add_diagnostic(diagnostics, node->line, 1,
+                               "condition must be bool");
+            }
+            active_loop_depth++;
+            analyze_node(node->children[1], diagnostics);
+            active_loop_depth--;
+            break;
+        case AST_DO_WHILE:
+            active_loop_depth++;
+            analyze_node(node->children[1], diagnostics);
+            active_loop_depth--;
+            if (expression_type(node->children[0], diagnostics) != TYPE_BOOL) {
+                add_diagnostic(diagnostics, node->line, 1,
+                               "condition must be bool");
             }
             break;
         case AST_FOR:
@@ -494,50 +817,16 @@ static void analyze_node(const AstNode *node,
                                "for condition must be bool");
             }
             analyze_node(node->children[2], diagnostics);
+            active_loop_depth++;
             analyze_node(node->children[3], diagnostics);
+            active_loop_depth--;
             break;
         case AST_PRINT:
-            for (size_t i = 0; i < node->child_count; i++) {
-                expression_type(node->children[i], diagnostics);
-            }
+            analyze_print(node, diagnostics);
             break;
-        case AST_INPUT: {
-            if (node->value == NULL) {
-                add_diagnostic(diagnostics, node->line, 1,
-                               "scanf supports only %%d, %%f, and %%c formats");
-            } else {
-                size_t conversions = 0;
-                bool format_valid = true;
-                for (const char *cursor = node->value; *cursor != '\0'; cursor++) {
-                    if (*cursor != '%') continue;
-                    cursor++;
-                    if (*cursor == '%' ) continue;
-                    if (*cursor == 'd' || *cursor == 'f' || *cursor == 'c') {
-                        conversions++;
-                    } else {
-                        format_valid = false;
-                    }
-                }
-                if (!format_valid) {
-                    add_diagnostic(diagnostics, node->line, 1,
-                                   "scanf supports only %%d, %%f, and %%c formats");
-                }
-                if (conversions != node->child_count) {
-                    add_diagnostic(diagnostics, node->line, 1,
-                                   "scanf format has %zu conversion(s), got %zu argument(s)",
-                                   conversions, node->child_count);
-                }
-            }
-            if (node->child_count > 0) {
-                Symbol *symbol = lookup(node->children[0]->value);
-                if (symbol == NULL) {
-                    add_diagnostic(diagnostics, node->line, 1,
-                                   "undeclared variable '%s'",
-                                   node->children[0]->value);
-                }
-            }
+        case AST_INPUT:
+            analyze_input(node, diagnostics);
             break;
-        }
         default:
             for (size_t i = 0; i < node->child_count; i++) {
                 analyze_node(node->children[i], diagnostics);
@@ -594,6 +883,7 @@ static void analyze_function(const AstNode *node,
     active_function_id = function_id;
     active_return_type = declared_type(node->children[0]->value);
     active_return_seen = false;
+    active_loop_depth = 0;
     scope_depth = 0;
 
     const AstNode *parameters = node->children[0];

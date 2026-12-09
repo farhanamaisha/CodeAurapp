@@ -224,6 +224,10 @@ static void optimize_block(AstNode *block) {
         } else if (node->kind == AST_STORE &&
                    node->child_count > 1) {
             propagate_node(node->children[1], &copies);
+        } else if (node->kind == AST_ARRAY_DECL) {
+            if (node->child_count > 2) {
+                propagate_node(node->children[2], &copies);
+            }
         } else {
             propagate_node(node, &copies);
         }
@@ -244,7 +248,7 @@ static void optimize_block(AstNode *block) {
         } else if (node->kind == AST_BLOCK) {
             optimize_block(node);
         } else if (node->kind == AST_IF || node->kind == AST_WHILE ||
-                   node->kind == AST_FOR) {
+                   node->kind == AST_DO_WHILE || node->kind == AST_FOR) {
             for (size_t j = 1; j < node->child_count; j++) {
                 optimize_block(node->children[j]);
             }

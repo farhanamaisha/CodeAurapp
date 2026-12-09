@@ -24,8 +24,13 @@ int main(int argc, char* argv[]) {
             std::getline(std::cin, source, '\0');
         }
 
+        std::string runtimeInput;
+        if (argc > 1) {
+            std::getline(std::cin, runtimeInput, '\0');
+        }
+
         Compiler compiler;
-        auto result = compiler.compile(source);
+        auto result = compiler.compile(source, runtimeInput);
         std::cout << Compiler::toJson(result) << std::endl;
         return result.success ? 0 : 1;
     } catch (const std::exception& ex) {

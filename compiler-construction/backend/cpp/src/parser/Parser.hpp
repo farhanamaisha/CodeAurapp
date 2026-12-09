@@ -42,6 +42,8 @@ private:
     std::shared_ptr<ASTNode> parseIfStatement();
     std::shared_ptr<ASTNode> parseWhileStatement();
     std::shared_ptr<ASTNode> parseForStatement();
+    std::shared_ptr<ASTNode> parseContinueStatement();
+    std::shared_ptr<ASTNode> parseBreakStatement();
     std::shared_ptr<ASTNode> parsePrintStatement();
     std::shared_ptr<ASTNode> parseInputStatement();
     std::shared_ptr<ASTNode> parseGetlineStatement();

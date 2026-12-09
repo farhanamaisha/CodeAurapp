@@ -8,16 +8,19 @@ Supported constructs:
 - `int`, `float`, `char`, and `bool` declarations
 - Character literals and comma-separated declarations
 - Unary `+`, prefix/postfix `++` and `--`, and compound assignments
-- Fixed-size arrays and array indexing
+- Fixed-size arrays, array indexing, and brace-enclosed array initializers
+- C-style strings using `char` arrays, `char*`, string literals, `%s` output,
+  and width-bounded `%s` input into sized char arrays
 - Pointer declarations, address-of, dereference, and pointer parameters
 - Object-like macros, local quoted includes, and conditional compilation
 - Typed function definitions and parameters
 - `int main(void)` program entry point
 - Function calls and `return` statements
 - assignments and arithmetic/logical expressions
-- `if`/`else`, `while`, and `for`
+- `if`/`else`, `while`, `do`/`while`, `for`, `break`, and `continue`
 - `printf(expression);`
-- `scanf(format, &variable[, &variable]);`
+- `scanf(format, &variable[, &variable]);` and bounded string input such as
+  `scanf("%31s", buffer)` for a 32-element char array
 - `printf(expression);` or `printf(format, expression[, expression]);`
 - `//` and `/* ... */` comments
 
@@ -51,8 +54,10 @@ To validate, compile, and run a supported program:
 
 `--run` uses the system `cc` compiler for the final executable step. The
 backend's `printf(expression);` form is converted to a numeric line of output.
-Supported programs can read one integer, floating-point, or character value
-with `scanf` while running.
+Supported programs can read values with `scanf` while running. `%s` accepts a
+char array with or without a field width. Without a width, input longer than
+the array can overflow it; prefer a width smaller than the array capacity,
+such as `%15s` for `char input[16]`.
 The terminal output is labeled for all six compiler-construction phases:
 lexical analysis, syntax analysis, semantic analysis, code optimization,
 intermediate code generation, and code generation/execution.

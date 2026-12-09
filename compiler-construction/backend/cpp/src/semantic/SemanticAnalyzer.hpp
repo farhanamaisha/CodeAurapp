@@ -18,6 +18,7 @@ public:
 private:
     SymbolTable symbolTable_;
     std::vector<std::string> errors_;
+    std::size_t loopDepth_{0};
 
     void analyzeNode(const std::shared_ptr<ASTNode>& node);
     void declareVariable(const std::shared_ptr<ASTNode>& node);
@@ -27,7 +28,6 @@ private:
     std::string checkExpression(const std::shared_ptr<ASTNode>& node);
     std::string checkUnaryExpression(const std::shared_ptr<ASTNode>& node);
     std::string checkBinaryExpression(const std::shared_ptr<ASTNode>& node);
-    std::string getLiteralType(const std::string& value) const;
     bool isNumeric(const std::string& type) const;
     bool isCompatible(const std::string& target, const std::string& source) const;
     void error(const std::shared_ptr<ASTNode>& node, const std::string& message);

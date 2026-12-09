@@ -31,6 +31,7 @@ private:
     Token readIdentifierOrKeyword();
     Token readNumber();
     Token readString();
+    Token readCharacter();
     Token readOperator();
 };
 

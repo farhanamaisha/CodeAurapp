@@ -8,6 +8,7 @@
 #include "../semantic/SemanticAnalyzer.hpp"
 #include "../optimization/TACOptimizer.hpp"
 #include "../codegen/CodeGenerator.hpp"
+#include "../runtime/ProgramExecutor.hpp"
 
 namespace compiler_cpp {
 
@@ -22,7 +23,15 @@ std::string jsonEscape(const std::string& input) {
             case '\n': out << "\\n"; break;
             case '\r': out << "\\r"; break;
             case '\t': out << "\\t"; break;
-            default: out << ch; break;
+            default:
+                if (static_cast<unsigned char>(ch) < 0x20) {
+                    const char* hex = "0123456789abcdef";
+                    const auto byte = static_cast<unsigned char>(ch);
+                    out << "\\u00" << hex[byte >> 4] << hex[byte & 0x0f];
+                } else {
+                    out << ch;
+                }
+                break;
         }
     }
     return out.str();
@@ -83,9 +92,24 @@ std::string stringListToJson(const std::vector<std::string>& items) {
     return out.str();
 }
 
+std::vector<std::string> outputToLines(const std::string& output) {
+    std::vector<std::string> lines;
+    std::size_t start = 0;
+    while (start < output.size()) {
+        const std::size_t newline = output.find('\n', start);
+        if (newline == std::string::npos) {
+            lines.push_back(output.substr(start));
+            break;
+        }
+        lines.push_back(output.substr(start, newline - start));
+        start = newline + 1;
+    }
+    return lines;
+}
+
 }  // namespace
 
-CompileResult Compiler::compile(const std::string& source) {
+CompileResult Compiler::compile(const std::string& source, const std::string& input) {
     CompileResult result;
     Lexer lexer(source);
     result.tokens = lexer.tokenize();
@@ -120,6 +144,13 @@ CompileResult Compiler::compile(const std::string& source) {
         result.optimizedTac = optimizer.optimize(result.tac);
         CodeGenerator codeGenerator;
         result.code = codeGenerator.generate(result.optimizedTac);
+        ProgramExecutor executor(input);
+        try {
+            result.programOutput = outputToLines(executor.execute(result.ast));
+        } catch (const std::runtime_error& error) {
+            result.programOutput = outputToLines(executor.getOutput());
+            result.runtimeErrors.push_back(error.what());
+        }
     }
 
     result.success = result.errors.empty();
@@ -133,6 +164,8 @@ std::string Compiler::toJson(const CompileResult& result) {
     out << "\"ast\":" << astToJson(result.ast) << ",";
     out << "\"symbols\":" << symbolListToJson(result.symbols) << ",";
     out << "\"errors\":" << stringListToJson(result.errors) << ",";
+    out << "\"runtimeErrors\":" << stringListToJson(result.runtimeErrors) << ",";
+    out << "\"programOutput\":" << stringListToJson(result.programOutput) << ",";
     out << "\"tac\":" << stringListToJson(result.tac) << ",";
     out << "\"optimized_tac\":" << stringListToJson(result.optimizedTac) << ",";
     out << "\"code\":" << stringListToJson(result.code) << "}";

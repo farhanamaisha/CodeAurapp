@@ -63,6 +63,19 @@ run_arrays_pointers_test() {
     pass_count=$((pass_count + 1))
 }
 
+run_array_initializer_test() {
+    output="$tmp_dir/array_initializer.out"
+    "$compiler" --run "$tests_dir/array_initializer.c" >"$output" \
+        2>"$tmp_dir/array_initializer.err"
+    assert_contains "$output" "INITIALIZER_LIST"
+    assert_contains "$output" "a[0] = 10"
+    assert_contains "$output" "a[4] = 15"
+    assert_contains "$output" "MOV a[3], #40"
+    assert_contains "$output" "Largest number = 40"
+    assert_contains "$output" "Status: compiled and executed successfully"
+    pass_count=$((pass_count + 1))
+}
+
 run_preprocessor_test() {
     output="$tmp_dir/preprocessor.out"
     "$compiler" "$tests_dir/preprocessor.c" >"$output" \
@@ -101,6 +114,67 @@ run_input_test() {
         exit 1
     fi
     assert_contains "$output" "input \"%d\", value"
+    pass_count=$((pass_count + 1))
+}
+
+run_strings_test() {
+    output="$tmp_dir/strings.out"
+    printf 'Mira\n' | "$compiler" --run "$tests_dir/strings.c" >"$output" \
+        2>"$tmp_dir/strings.err"
+    assert_contains "$output" "STRING_LITERAL"
+    assert_contains "$output" "ARRAY name, 16"
+    assert_contains "$output" 'STRING inferred, "Zed"'
+    assert_contains "$output" 'print "%s %s\n", greeting, name'
+    assert_contains "$output" 'input "%s", input'
+    for expected in "Hello Ada" "Zed Welcome" 'say "hi"' "Eda" "Mira"; do
+        if ! grep -Fxq "$expected" "$output"; then
+            printf 'Expected string output "%s"\n' "$expected" >&2
+            exit 1
+        fi
+    done
+    assert_contains "$output" "Status: compiled and executed successfully"
+    pass_count=$((pass_count + 1))
+}
+
+run_do_while_test() {
+    output="$tmp_dir/do_while.out"
+    "$compiler" --run "$tests_dir/do_while.c" >"$output" \
+        2>"$tmp_dir/do_while.err"
+    assert_contains "$output" "DO	do"
+    assert_contains "$output" "DO_WHILE"
+    assert_contains "$output" "ifFalse count < 3 goto END_DO1"
+    assert_contains "$output" "ifFalse once < 5 goto END_DO2"
+    assert_contains "$output" "CMP count < 3, #0"
+    assert_contains "$output" "B DO1"
+    if ! grep -Fxq "3" "$output" || ! grep -Fxq "6" "$output"; then
+        printf 'Expected do-while execution outputs of 3 and 6\n' >&2
+        exit 1
+    fi
+    assert_contains "$output" "Status: compiled and executed successfully"
+    pass_count=$((pass_count + 1))
+}
+
+run_break_continue_test() {
+    output="$tmp_dir/break_continue.out"
+    "$compiler" --run "$tests_dir/break_continue.c" >"$output" \
+        2>"$tmp_dir/break_continue.err"
+    assert_contains "$output" "BREAK	break"
+    assert_contains "$output" "CONTINUE	continue"
+    assert_contains "$output" "B END_WHILE"
+    assert_contains "$output" "B WHILE"
+    assert_contains "$output" "B END_DO"
+    assert_contains "$output" "B COND_DO"
+    assert_contains "$output" "B END_FOR"
+    assert_contains "$output" "B UPDATE_FOR"
+    assert_contains "$output" "BEQ IF_FALSE"
+    assert_contains "$output" "IF_END"
+    if ! grep -Fxq "37" "$output" ||
+       ! grep -Fxq "5" "$output" ||
+       ! grep -Fxq "3" "$output"; then
+        printf 'Unexpected break/continue execution output\n' >&2
+        exit 1
+    fi
+    assert_contains "$output" "Status: compiled and executed successfully"
     pass_count=$((pass_count + 1))
 }
 
@@ -154,9 +228,13 @@ run_invalid_test() {
 run_valid_test
 run_language_features_test
 run_arrays_pointers_test
+run_array_initializer_test
 run_preprocessor_test
 run_execution_test
 run_input_test
+run_strings_test
+run_do_while_test
+run_break_continue_test
 run_even_odd_test
 run_optimization_test
 run_invalid_test invalid_semantic "cannot initialize int variable with bool value"
@@ -166,5 +244,9 @@ run_invalid_test invalid_scope "undeclared variable 'hidden'"
 run_invalid_test invalid_function "function 'get_value' expects 0 argument(s), got 1"
 run_invalid_test invalid_char "character literal must contain one character"
 run_invalid_test invalid_pointer "incompatible assignment to indexed or dereferenced value"
+run_invalid_test invalid_break "'break' statement not within a loop"
+run_invalid_test invalid_continue "'continue' statement not within a loop"
+run_invalid_test invalid_string_size "string initializer needs 5 char array elements, got 3"
+run_invalid_test invalid_scanf_string "scanf %s field width must be smaller than the char array size"
 
 printf 'C backend tests passed: %d\n' "$pass_count"

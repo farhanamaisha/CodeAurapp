@@ -42,9 +42,12 @@ static TokenType keyword_type(const char *text) {
     if (strcmp(text, "if") == 0) return TOKEN_IF;
     if (strcmp(text, "else") == 0) return TOKEN_ELSE;
     if (strcmp(text, "while") == 0) return TOKEN_WHILE;
+    if (strcmp(text, "do") == 0) return TOKEN_DO;
     if (strcmp(text, "for") == 0) return TOKEN_FOR;
     if (strcmp(text, "printf") == 0) return TOKEN_PRINTF;
     if (strcmp(text, "scanf") == 0) return TOKEN_SCANF;
+    if (strcmp(text, "break") == 0) return TOKEN_BREAK;
+    if (strcmp(text, "continue") == 0) return TOKEN_CONTINUE;
     if (strcmp(text, "return") == 0) return TOKEN_RETURN;
     if (strcmp(text, "true") == 0) return TOKEN_TRUE;
     if (strcmp(text, "false") == 0) return TOKEN_FALSE;
@@ -109,9 +112,25 @@ bool lex_source(const char *source, TokenArray *tokens, DiagnosticArray *diagnos
             column++;
             bool closed = false;
             while (source[i] != '\0') {
-                if (source[i] == '\\' && source[i + 1] != '\0') { i += 2; column += 2; continue; }
+                if (source[i] == '\\' && source[i + 1] != '\0') {
+                    if (source[i + 1] == '\n') {
+                        i += 2;
+                        line++;
+                        column = 1;
+                    } else {
+                        i += 2;
+                        column += 2;
+                    }
+                    continue;
+                }
                 if (source[i] == '"') { i++; column++; closed = true; break; }
-                if (source[i] == '\n') { line++; column = 1; i++; }
+                if (source[i] == '\n') {
+                    add_diagnostic(diagnostics, token_line, token_column,
+                                   "newline in string literal");
+                    line++;
+                    column = 1;
+                    i++;
+                }
                 else { i++; column++; }
             }
             if (!closed) add_diagnostic(diagnostics, token_line, token_column, "unterminated string literal");
@@ -203,8 +222,10 @@ const char *token_type_name(TokenType type) {
         [TOKEN_BOOL_LITERAL]="BOOL_LITERAL", [TOKEN_INT]="INT", [TOKEN_FLOAT]="FLOAT",
         [TOKEN_BOOL]="BOOL", [TOKEN_CHAR]="CHAR", [TOKEN_VOID]="VOID",
         [TOKEN_IF]="IF", [TOKEN_ELSE]="ELSE",
-        [TOKEN_WHILE]="WHILE", [TOKEN_FOR]="FOR", [TOKEN_PRINTF]="PRINTF",
-        [TOKEN_SCANF]="SCANF",
+        [TOKEN_WHILE]="WHILE", [TOKEN_DO]="DO", [TOKEN_FOR]="FOR",
+        [TOKEN_PRINTF]="PRINTF",
+        [TOKEN_SCANF]="SCANF", [TOKEN_BREAK]="BREAK",
+        [TOKEN_CONTINUE]="CONTINUE",
         [TOKEN_RETURN]="RETURN", [TOKEN_TRUE]="TRUE", [TOKEN_FALSE]="FALSE",
         [TOKEN_PLUS]="+", [TOKEN_MINUS]="-", [TOKEN_STAR]="*", [TOKEN_SLASH]="/",
         [TOKEN_PERCENT]="%", [TOKEN_ASSIGN]="=", [TOKEN_PLUS_ASSIGN]="+=",
